@@ -1,0 +1,245 @@
+[
+  {
+    "mode": "demo",
+    "scope": "Fictional new Delhi widow pension application",
+    "packVersion": "demo.2026-12-27.2",
+    "type": "mock_referral",
+    "notice": "Preparation draft. No official decision or submission.",
+    "verification": "Department review only",
+    "reportedFacts": [
+      {
+        "field": "Proof of age",
+        "type": "Class 10 certificate",
+        "turn": "T01"
+      },
+      {
+        "field": "Time living in Delhi",
+        "valueMonths": 96,
+        "turn": "T03"
+      },
+      {
+        "field": "Residence evidence",
+        "type": "electricity",
+        "monthsCovered": 24,
+        "turn": "T07"
+      }
+    ],
+    "checklist": [
+      {
+        "id": "id",
+        "label": "Aadhaar card",
+        "sourceIds": [
+          "F11"
+        ],
+        "status": "unchecked"
+      },
+      {
+        "id": "age",
+        "label": "Proof of age",
+        "sourceIds": [
+          "F12",
+          "F26"
+        ],
+        "status": "reported",
+        "note": "Class 10 certificate reported. Department to verify. No separate request for a birth certificate."
+      },
+      {
+        "id": "status",
+        "label": "Proof of husband’s death",
+        "sourceIds": [
+          "F13",
+          "D1",
+          "D2"
+        ],
+        "status": "unchecked"
+      },
+      {
+        "id": "residence",
+        "label": "Residence evidence",
+        "sourceIds": [
+          "F2",
+          "F3",
+          "F5",
+          "F10"
+        ],
+        "status": "clarify",
+        "note": "Electricity bills cover two years. Additional evidence for the remaining period is unresolved."
+      },
+      {
+        "id": "account",
+        "label": "Single-operated Aadhaar-linked account in Delhi",
+        "sourceIds": [
+          "F19"
+        ],
+        "status": "unchecked"
+      },
+      {
+        "id": "records",
+        "label": "One year of bank statements or passbook",
+        "sourceIds": [
+          "F14"
+        ],
+        "status": "unchecked"
+      },
+      {
+        "id": "photo",
+        "label": "Passport-size photo",
+        "sourceIds": [
+          "F15"
+        ],
+        "status": "unchecked"
+      },
+      {
+        "id": "declaration",
+        "label": "Income self-declaration",
+        "sourceIds": [
+          "F16"
+        ],
+        "status": "unchecked"
+      },
+      {
+        "id": "conditional",
+        "label": "Additional evidence if applicable",
+        "sourceIds": [
+          "F17",
+          "F18"
+        ],
+        "status": "conditional",
+        "note": "Review privately if applicable. No sensitive category was collected."
+      }
+    ],
+    "openQuestions": [
+      "Which other papers will the district office accept for the remaining period?"
+    ],
+    "nextAction": {
+      "text": "Ask the district Women and Child Development office what else to bring for the remaining period.",
+      "questionHi": "मेरे पास दो साल के बिजली के बिल हैं। बाकी समय के लिए कौन से कागज़ ला सकती हूँ?",
+      "sourceIds": [
+        "F2",
+        "F3",
+        "F5",
+        "F10"
+      ]
+    },
+    "printWarning": "Snapshot of the current case. Earlier downloads cannot update automatically.",
+    "summary": "A Class 10 certificate is reported for age. Residence evidence needs clarification by the district Women and Child Development office. Other requirements remain unchecked or conditional."
+  },
+  {
+    "mode": "demo",
+    "scope": "Fictional new Delhi widow pension application",
+    "packVersion": "demo.2026-12-27.2",
+    "type": "mock_summary",
+    "notice": "Preparation draft. No official decision or submission.",
+    "verification": "Department review only",
+    "reportedFacts": [
+      {
+        "field": "Time living in Delhi",
+        "valueMonths": 84,
+        "turn": "T02"
+      },
+      {
+        "field": "Residence evidence",
+        "type": "rent",
+        "monthsCovered": 60,
+        "turn": "T04"
+      }
+    ],
+    "checklist": [
+      {
+        "id": "id",
+        "label": "Aadhaar card",
+        "sourceIds": [
+          "F11"
+        ],
+        "status": "reported"
+      },
+      {
+        "id": "age",
+        "label": "Proof of age",
+        "sourceIds": [
+          "F12",
+          "F24"
+        ],
+        "status": "reported"
+      },
+      {
+        "id": "status",
+        "label": "Proof of husband’s death",
+        "sourceIds": [
+          "F13",
+          "D1"
+        ],
+        "status": "reported",
+        "note": "Applicant reports a death certificate."
+      },
+      {
+        "id": "residence",
+        "label": "Residence evidence",
+        "sourceIds": [
+          "F1",
+          "F2",
+          "F4",
+          "W1",
+          "F10"
+        ],
+        "status": "reported",
+        "note": "Applicant reports rent agreements for the last five years."
+      },
+      {
+        "id": "account",
+        "label": "Single-operated Aadhaar-linked account in Delhi",
+        "sourceIds": [
+          "F19"
+        ],
+        "status": "reported"
+      },
+      {
+        "id": "records",
+        "label": "One year of bank statements or passbook",
+        "sourceIds": [
+          "F14"
+        ],
+        "status": "reported"
+      },
+      {
+        "id": "photo",
+        "label": "Passport-size photo",
+        "sourceIds": [
+          "F15"
+        ],
+        "status": "reported"
+      },
+      {
+        "id": "declaration",
+        "label": "Income self-declaration",
+        "sourceIds": [
+          "F16"
+        ],
+        "status": "reported"
+      },
+      {
+        "id": "conditional",
+        "label": "Additional evidence if applicable",
+        "sourceIds": [
+          "F17",
+          "F18"
+        ],
+        "status": "conditional",
+        "note": "Review privately if applicable. No sensitive category was collected."
+      }
+    ],
+    "openQuestions": [],
+    "nextAction": {
+      "text": "Check the private conditional items and prepare the self-attested scans described for the official e-District process. The department verifies the documents.",
+      "sourceIds": [
+        "F17",
+        "F18",
+        "F21",
+        "F22",
+        "F10"
+      ]
+    },
+    "printWarning": "Snapshot of the current case. Earlier downloads cannot update automatically.",
+    "summary": "The applicant reports all eight core items. The conditional requirements remain for private review. This inventory does not establish compliance or eligibility."
+  }
+]

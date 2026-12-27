@@ -1,0 +1,30 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const PORT = Number(process.env.PLAYWRIGHT_PORT || 3100);
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+
+export default defineConfig({
+  testDir: './tests/browser',
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  workers: 1,
+  reporter: [['list']],
+  use: {
+    baseURL: BASE_URL,
+    trace: 'retain-on-failure',
+    locale: 'en-IN',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+  webServer: {
+    command: `PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory ALLOW_DEMO_IN_START=true SESSION_SECRET=playwright-test-secret-minimum-32-characters APP_ORIGIN=${BASE_URL} npx next dev --hostname 127.0.0.1 --port ${PORT}`,
+    url: `${BASE_URL}/api/healthz`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 60000,
+  },
+});

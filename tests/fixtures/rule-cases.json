@@ -1,0 +1,730 @@
+[
+  {
+    "id": "R01",
+    "name": "Opening statement only",
+    "events": [],
+    "expected": {
+      "action": "ASK_DURATION"
+    }
+  },
+  {
+    "id": "R02",
+    "name": "Evidence does not imply duration",
+    "events": [
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      }
+    ],
+    "expected": {
+      "action": "ASK_DURATION",
+      "months": null
+    }
+  },
+  {
+    "id": "R03",
+    "name": "Missing papers do not imply a short stay",
+    "events": [
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      }
+    ],
+    "expected": {
+      "action": "ASK_DURATION"
+    }
+  },
+  {
+    "id": "R04",
+    "name": "Duration of 0 months",
+    "events": [
+      {
+        "duration": 0
+      }
+    ],
+    "expected": {
+      "action": "REFER_SHORT",
+      "months": 0
+    }
+  },
+  {
+    "id": "R05",
+    "name": "Duration of 36 months",
+    "events": [
+      {
+        "duration": 36
+      }
+    ],
+    "expected": {
+      "action": "REFER_SHORT",
+      "months": 36
+    }
+  },
+  {
+    "id": "R06",
+    "name": "Duration of 54 months",
+    "events": [
+      {
+        "duration": 54
+      }
+    ],
+    "expected": {
+      "action": "REFER_SHORT",
+      "months": 54
+    }
+  },
+  {
+    "id": "R07",
+    "name": "Duration of 59 months",
+    "events": [
+      {
+        "duration": 59
+      }
+    ],
+    "expected": {
+      "action": "REFER_SHORT",
+      "months": 59
+    }
+  },
+  {
+    "id": "R08",
+    "name": "Duration of 60 months",
+    "events": [
+      {
+        "duration": 60
+      }
+    ],
+    "expected": {
+      "action": "REFER_BOUNDARY",
+      "months": 60
+    }
+  },
+  {
+    "id": "R09",
+    "name": "Duration of 61 months",
+    "events": [
+      {
+        "duration": 61
+      }
+    ],
+    "expected": {
+      "action": "ASK_EVIDENCE",
+      "months": 61
+    }
+  },
+  {
+    "id": "R10",
+    "name": "Duration of 66 months",
+    "events": [
+      {
+        "duration": 66
+      }
+    ],
+    "expected": {
+      "action": "ASK_EVIDENCE",
+      "months": 66
+    }
+  },
+  {
+    "id": "R11",
+    "name": "Duration of 96 months",
+    "events": [
+      {
+        "duration": 96
+      }
+    ],
+    "expected": {
+      "action": "ASK_EVIDENCE",
+      "months": 96
+    }
+  },
+  {
+    "id": "R12",
+    "name": "None confirmed",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_NONE",
+      "type": null,
+      "covered": null
+    }
+  },
+  {
+    "id": "R13",
+    "name": "No clarity on duration of bills",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "electricity",
+          "unknown",
+          null
+        ]
+      }
+    ],
+    "expected": {
+      "action": "ASK_COVERAGE"
+    }
+  },
+  {
+    "id": "R14",
+    "name": "Two years of bills",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_PARTIAL",
+      "months": 96,
+      "covered": 24
+    }
+  },
+  {
+    "id": "R15",
+    "name": "Unknown amount of partial evidence",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "water",
+          "partial",
+          null
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_PARTIAL"
+    }
+  },
+  {
+    "id": "R16",
+    "name": "Full recent lease coverage",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "rent",
+          "full_recent",
+          60
+        ]
+      }
+    ],
+    "expected": {
+      "action": "CHECK_LIST"
+    }
+  },
+  {
+    "id": "R17",
+    "name": "Five years of consecutive recent bills",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "electricity",
+          "full_recent",
+          60
+        ]
+      }
+    ],
+    "expected": {
+      "action": "CHECK_LIST"
+    }
+  },
+  {
+    "id": "R18",
+    "name": "Unlisted type remains unverified",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "other",
+          "full_recent",
+          60
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_TYPE"
+    }
+  },
+  {
+    "id": "R19",
+    "name": "Unclear intervals after clarification",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "rent",
+          "uncertain",
+          null
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_TYPE"
+    }
+  },
+  {
+    "id": "R20",
+    "name": "Correction replaces active advice",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_PARTIAL",
+      "months": 96,
+      "covered": 24
+    }
+  },
+  {
+    "id": "R21",
+    "name": "Reverse correction clears old evidence",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_NONE",
+      "type": null,
+      "covered": null
+    }
+  },
+  {
+    "id": "R22",
+    "name": "Duration change suppresses witness option",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      },
+      {
+        "duration": 36
+      }
+    ],
+    "expected": {
+      "action": "REFER_SHORT"
+    }
+  },
+  {
+    "id": "R23",
+    "name": "Boundary supersedes paperwork path",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "rent",
+          "full_recent",
+          60
+        ]
+      },
+      {
+        "duration": 60
+      }
+    ],
+    "expected": {
+      "action": "REFER_BOUNDARY"
+    }
+  },
+  {
+    "id": "R24",
+    "name": "New stay retains independently reported evidence",
+    "events": [
+      {
+        "duration": 60
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      },
+      {
+        "duration": 96
+      }
+    ],
+    "expected": {
+      "action": "REFER_PARTIAL",
+      "covered": 24
+    }
+  },
+  {
+    "id": "R25",
+    "name": "Withdrawing duration prompts a retry",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "rent",
+          "full_recent",
+          60
+        ]
+      },
+      {
+        "duration": null
+      }
+    ],
+    "expected": {
+      "action": "ASK_DURATION"
+    }
+  },
+  {
+    "id": "R26",
+    "name": "Pending correction suspends prior advice",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      },
+      {
+        "propose": {
+          "proof": [
+            "electricity",
+            "partial",
+            24
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "action": "CONFIRM",
+      "covered": null
+    }
+  },
+  {
+    "id": "R27",
+    "name": "Confirmed change is applied exactly once",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      },
+      {
+        "propose": {
+          "proof": [
+            "electricity",
+            "partial",
+            24
+          ]
+        }
+      },
+      {
+        "confirm": true
+      },
+      {
+        "confirm": true
+      }
+    ],
+    "expected": {
+      "action": "REFER_PARTIAL",
+      "revision": 4
+    }
+  },
+  {
+    "id": "R28",
+    "name": "Cancel proposal and explicitly keep old answer",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      },
+      {
+        "propose": {
+          "proof": [
+            "electricity",
+            "partial",
+            24
+          ]
+        }
+      },
+      {
+        "cancel": true
+      }
+    ],
+    "expected": {
+      "action": "REFER_NONE"
+    }
+  },
+  {
+    "id": "R29",
+    "name": "Ignore stale correction",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ],
+        "expectedRevision": 0
+      }
+    ],
+    "expected": {
+      "action": "REFER_NONE",
+      "revision": 2
+    }
+  },
+  {
+    "id": "R30",
+    "name": "Undo restores prior fact set",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      },
+      {
+        "undo": true
+      }
+    ],
+    "expected": {
+      "action": "REFER_NONE",
+      "months": 96,
+      "covered": null
+    }
+  },
+  {
+    "id": "R31",
+    "name": "Refusal preserves partial proof",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      },
+      {
+        "refuse": true
+      }
+    ],
+    "expected": {
+      "action": "REFER_PARTIAL",
+      "refused": true,
+      "covered": 24
+    }
+  },
+  {
+    "id": "R32",
+    "name": "Reset clears local state",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      },
+      {
+        "reset": true
+      }
+    ],
+    "expected": {
+      "action": "ASK_DURATION",
+      "revision": 0,
+      "months": null,
+      "covered": null
+    }
+  },
+  {
+    "id": "R33",
+    "name": "Full coverage replaces partial",
+    "events": [
+      {
+        "duration": 96
+      },
+      {
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      },
+      {
+        "proof": [
+          "rent",
+          "full_recent",
+          60
+        ]
+      }
+    ],
+    "expected": {
+      "action": "CHECK_LIST",
+      "type": "rent",
+      "covered": 60
+    }
+  },
+  {
+    "id": "R34",
+    "name": "Bare yes cannot invent data",
+    "events": [
+      {
+        "confirm": true
+      }
+    ],
+    "expected": {
+      "action": "ASK_DURATION",
+      "revision": 0
+    }
+  },
+  {
+    "id": "R35",
+    "name": "Same turn holds two distinct periods",
+    "events": [
+      {
+        "duration": 96,
+        "proof": [
+          "electricity",
+          "partial",
+          24
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_PARTIAL",
+      "months": 96,
+      "covered": 24
+    }
+  },
+  {
+    "id": "R36",
+    "name": "No evidence does not bypass exact boundary",
+    "events": [
+      {
+        "duration": 60
+      },
+      {
+        "proof": [
+          null,
+          "none",
+          null
+        ]
+      }
+    ],
+    "expected": {
+      "action": "REFER_BOUNDARY"
+    }
+  }
+]

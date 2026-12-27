@@ -1,0 +1,513 @@
+{
+  "id": "delhi-wcd-widow-new",
+  "version": "demo.2026-12-27.2",
+  "mode": "demo",
+  "approvedForEY": false,
+  "scope": "Preparation for a fictional new Delhi pension application in the widow category. No official decision. No other service.",
+  "sourcePriority": "No hierarchy assumed between the overview and FAQ in this illustration.",
+  "documents": [
+    {
+      "id": "F",
+      "title": "Pension FAQ for women in distress",
+      "issuer": "Department of Women and Child Development, Government of NCT of Delhi",
+      "url": "https://wcd.delhi.gov.in/sites/default/files/WCD/generic_multiple_files/faqwidowpensionscheme.pdf",
+      "checked": "2026-12-27",
+      "snapshotSHA256": "2812239c6c4f627aaeee1abd64edbd42e025a87cd21e0afeb5a03c82814fc79e",
+      "scope": "public illustration only"
+    },
+    {
+      "id": "W",
+      "title": "Delhi Pension Scheme to Women in Distress",
+      "issuer": "Department of Women and Child Development, Government of NCT of Delhi",
+      "url": "https://wcd.delhi.gov.in/wcd/delhi-pension-scheme-women-distress-widows-divorced-separated-destitute-abandoned-women",
+      "checked": "2026-12-27",
+      "snapshotSHA256": "bd25b2df7d8c96337fc8415765e2baca7b44ef407bda46ea868627817f3b25be",
+      "scope": "public illustration only"
+    },
+    {
+      "id": "D",
+      "title": "Required documents for the scheme",
+      "issuer": "Department of Women and Child Development, Government of NCT of Delhi",
+      "url": "https://wcd.delhi.gov.in/sites/default/files/WCD/our-services/requireddocumentwidowpension_0.pdf",
+      "checked": "2026-12-27",
+      "snapshotSHA256": "f208f83a0f2d1469fc43d34bd90d5acf014efea2346a5fc843477d2e90f38918",
+      "scope": "public illustration only"
+    }
+  ],
+  "passages": [
+    {
+      "id": "W1",
+      "document": "W",
+      "page": null,
+      "section": "Common eligibility criteria (i)",
+      "excerpt": "more than 5 years preceding the date of application",
+      "plainEnglish": "The overview uses a strict threshold. See F1 at exactly five years."
+    },
+    {
+      "id": "W2",
+      "document": "W",
+      "page": null,
+      "section": "Common eligibility criteria (ii)",
+      "excerpt": "Applicant's annual income does not exceed than Rs. 1,00,000/-",
+      "plainEnglish": "The overview uses an inclusive income limit. See F8 at exactly that amount."
+    },
+    {
+      "id": "W3",
+      "document": "W",
+      "page": null,
+      "section": "Widow pension scheme, aims and objective",
+      "excerpt": "in the age group of 18 years to lifelong",
+      "plainEnglish": "The service description starts at 18. See F9 for the exact-age ambiguity."
+    },
+    {
+      "id": "F0",
+      "document": "F",
+      "page": 1,
+      "section": "What is Delhi Pension Scheme to Women in Distress?",
+      "excerpt": "financial assistance to widows, divorced, separated, abandoned, deserted or destitute women",
+      "plainEnglish": "The scheme covers multiple situations. The demo addresses a new application in the widow category only."
+    },
+    {
+      "id": "F1",
+      "document": "F",
+      "page": 1,
+      "section": "Eligibility criteria",
+      "excerpt": "Residence of minimum 5 years in Delhi before the date of application.",
+      "plainEnglish": "The FAQ uses a five-year minimum. Compare W1."
+    },
+    {
+      "id": "F2",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "Residence proof of last 5 year residence in Delhi.",
+      "plainEnglish": "The time covered by documents is a separate question from time lived in Delhi."
+    },
+    {
+      "id": "F3",
+      "document": "F",
+      "page": 2,
+      "section": "Residential proof",
+      "excerpt": "Electricity Bill/ Water Bill/ Telephone Bill/ Gas Connection receipt",
+      "plainEnglish": "The listed types include electricity bills. A type alone does not establish a period."
+    },
+    {
+      "id": "F4",
+      "document": "F",
+      "page": 2,
+      "section": "Residential proof",
+      "excerpt": "Rent agreements covering last 5 year.",
+      "plainEnglish": "Ask about coverage if unknown. Do not certify the documents."
+    },
+    {
+      "id": "F5",
+      "document": "F",
+      "page": 3,
+      "section": "No residence documents",
+      "excerpt": "In case ‘No Documentary Evidence’ is available with the applicant with regard to proof of residence",
+      "plainEnglish": "The exception explicitly describes no evidence. Partial evidence needs clarification."
+    },
+    {
+      "id": "F6",
+      "document": "F",
+      "page": 3,
+      "section": "No residence documents, paragraph 1",
+      "excerpt": "applicant may produce any of the two witnesses from the following list",
+      "plainEnglish": "The FAQ describes two listed witnesses before the WCD officer or designated official. Ask the office which categories and arrangements apply."
+    },
+    {
+      "id": "F7",
+      "document": "F",
+      "page": 3,
+      "section": "No residence documents, paragraph 2",
+      "excerpt": "photo identity proof, residence and length of stay",
+      "plainEnglish": "The FAQ discusses witness statements, photo ID, residence and length-of-stay evidence, plus contact details. Do not collect these in the app."
+    },
+    {
+      "id": "F8",
+      "document": "F",
+      "page": 1,
+      "section": "Eligibility criteria",
+      "excerpt": "Annual income of applicant should be less than Rs 1,00,000/-per annum from all sources",
+      "plainEnglish": "The FAQ uses a strict limit. Compare W2. Do not collect amounts."
+    },
+    {
+      "id": "F9",
+      "document": "F",
+      "page": 1,
+      "section": "Eligibility criteria",
+      "excerpt": "above the age of 18 years to lifelong",
+      "plainEnglish": "The age condition uses above 18. Compare W3. Do not ask for a date of birth."
+    },
+    {
+      "id": "F10",
+      "document": "F",
+      "page": 4,
+      "section": "Verification",
+      "excerpt": "the District Officer, WCD will verify the documents",
+      "plainEnglish": "Only the department verifies the papers. A mock referral goes to the user, never to a real office."
+    },
+    {
+      "id": "F11",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "Aadhar Card.",
+      "plainEnglish": "Ask only about availability. Never request or store the number."
+    },
+    {
+      "id": "F12",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "Age proof",
+      "plainEnglish": "Show age proof as a checklist item."
+    },
+    {
+      "id": "F13",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "Proof of Death of Husband",
+      "plainEnglish": "Only for the widow path. Do not assume a death certificate is the only listed option."
+    },
+    {
+      "id": "F14",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "Bank passbook / statement for the last one year.",
+      "plainEnglish": "Track one year of records separately from the account condition."
+    },
+    {
+      "id": "F15",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "One passport size photo of applicant.",
+      "plainEnglish": "Ask only whether it is available."
+    },
+    {
+      "id": "F16",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "Income self-declaration",
+      "plainEnglish": "Track availability without collecting exact income."
+    },
+    {
+      "id": "F17",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "In case of SC/ST applicant, certificate in the name of the applicant issued by competent authority has to be submitted.",
+      "plainEnglish": "Show as a private conditional note. Never ask for caste or infer it."
+    },
+    {
+      "id": "F18",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "In case of minority applicants self-declaration of the religion of the applicant duly verified from the religious institution has to be submitted.",
+      "plainEnglish": "Show as a private conditional note. Never collect religion or infer it."
+    },
+    {
+      "id": "F19",
+      "document": "F",
+      "page": 2,
+      "section": "Type of bank account",
+      "excerpt": "Single operated Aadhar linked bank account of any bank in Delhi only.",
+      "plainEnglish": "Describe the bank requirement and record only a self-reported check, no account details."
+    },
+    {
+      "id": "F20",
+      "document": "F",
+      "page": 1,
+      "section": "Eligibility criteria",
+      "excerpt": "Must not be receiving any pension/ financial assistance",
+      "plainEnglish": "The FAQ discusses other assistance for this purpose. Preserve that qualifier. Refer ambiguous overlaps."
+    },
+    {
+      "id": "F21",
+      "document": "F",
+      "page": 1,
+      "section": "Documents required",
+      "excerpt": "Self-attested documentary proof for following needs to be scanned and uploaded.",
+      "plainEnglish": "Explain preparation only. Never collect documents or upload them."
+    },
+    {
+      "id": "F22",
+      "document": "F",
+      "page": 1,
+      "section": "Procedure",
+      "excerpt": "Application to be made online on e-District portal (Delhi)",
+      "plainEnglish": "Mention the specified channel as guidance only. Do not connect to it."
+    },
+    {
+      "id": "F23",
+      "document": "F",
+      "page": 2,
+      "section": "Residential proof",
+      "excerpt": "Any other document which clearly shows at least 5 year of residence in Delhi",
+      "plainEnglish": "The list allows other evidence. The assistant cannot certify a novel document."
+    },
+    {
+      "id": "D1",
+      "document": "D",
+      "page": 3,
+      "section": "Widow category, item (vii)",
+      "excerpt": "Death Certificate.",
+      "plainEnglish": "One listed example, not the exclusive form of proof."
+    },
+    {
+      "id": "D2",
+      "document": "D",
+      "page": 3,
+      "section": "Widow category, item (iii)",
+      "excerpt": "Cremation Slip",
+      "plainEnglish": "Another example. The district officer verifies documents."
+    },
+    {
+      "id": "F24",
+      "document": "F",
+      "page": 2,
+      "section": "Proof of age",
+      "excerpt": "Birth Certificate issued by MCD/Registrar-Births & Deaths",
+      "plainEnglish": "An example for the age checklist."
+    },
+    {
+      "id": "F25",
+      "document": "F",
+      "page": 3,
+      "section": "No residence documents, paragraph 1(c)",
+      "excerpt": "Two neighbors of the applicant with their contact details.",
+      "plainEnglish": "One listed category. Never request their personal details here."
+    },
+    {
+      "id": "F26",
+      "document": "F",
+      "page": 2,
+      "section": "Proof of age",
+      "excerpt": "Matriculation/10th Certificate",
+      "plainEnglish": "The Class 10 certificate is listed as an option for age proof. Verification belongs to the department."
+    }
+  ],
+  "checklist": [
+    {
+      "id": "id",
+      "en": "Aadhaar card",
+      "hi": "आधार कार्ड",
+      "refs": [
+        "F11"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "age",
+      "en": "Proof of age",
+      "hi": "उम्र का प्रमाण",
+      "refs": [
+        "F12",
+        "F24",
+        "F26"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "status",
+      "en": "Proof of husband’s death",
+      "hi": "पति के निधन का प्रमाण",
+      "refs": [
+        "F13",
+        "D1",
+        "D2"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "residence",
+      "en": "Residence evidence",
+      "hi": "दिल्ली में रहने का प्रमाण",
+      "refs": [
+        "F2"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "account",
+      "en": "Single-operated Aadhaar-linked account in Delhi",
+      "hi": "दिल्ली में आपके अकेले के संचालन वाला आधार से जुड़ा बैंक खाता",
+      "refs": [
+        "F19"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "records",
+      "en": "One year of bank statements or passbook",
+      "hi": "पिछले एक साल का बैंक स्टेटमेंट या पासबुक",
+      "refs": [
+        "F14"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "photo",
+      "en": "Passport-size photo",
+      "hi": "पासपोर्ट साइज फोटो",
+      "refs": [
+        "F15"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "declaration",
+      "en": "Income self-declaration",
+      "hi": "आय की स्वघोषणा",
+      "refs": [
+        "F16"
+      ],
+      "conditional": false,
+      "initial": "unchecked"
+    },
+    {
+      "id": "conditional",
+      "en": "Additional evidence if applicable",
+      "hi": "अगर लागू हो तो अन्य दस्तावेज़",
+      "refs": [
+        "F17",
+        "F18"
+      ],
+      "conditional": true,
+      "initial": "conditional"
+    }
+  ],
+  "residenceActions": [
+    {
+      "id": "ASK_DURATION",
+      "meaning": "Duration is unclear. Do not infer this from evidence.",
+      "minimumRefs": [
+        "F1",
+        "W1"
+      ]
+    },
+    {
+      "id": "ASK_EVIDENCE",
+      "meaning": "Has any evidence been reported? Distinguish none, partial, unknown and full.",
+      "minimumRefs": [
+        "F2",
+        "F5"
+      ]
+    },
+    {
+      "id": "ASK_COVERAGE",
+      "meaning": "Ask for the time covered, not the bill count or the age of one document.",
+      "minimumRefs": [
+        "F2",
+        "F3"
+      ]
+    },
+    {
+      "id": "REFER_BOUNDARY",
+      "meaning": "Two illustrative thresholds conflict at exactly five years.",
+      "minimumRefs": [
+        "F1",
+        "W1",
+        "F10"
+      ]
+    },
+    {
+      "id": "REFER_SHORT",
+      "meaning": "Flag the reported duration for review. Do not issue a rejection.",
+      "minimumRefs": [
+        "F1",
+        "W1",
+        "F10"
+      ]
+    },
+    {
+      "id": "REFER_NONE",
+      "meaning": "Discuss the two-witness option with its conditions.",
+      "minimumRefs": [
+        "F5",
+        "F6",
+        "F7",
+        "F10"
+      ]
+    },
+    {
+      "id": "REFER_PARTIAL",
+      "meaning": "Ask which further papers will cover the remaining period. No automatic witness action.",
+      "minimumRefs": [
+        "F2",
+        "F5",
+        "F10"
+      ]
+    },
+    {
+      "id": "REFER_TYPE",
+      "meaning": "Request human clarification of an unlisted, mixed, irregular or unconfirmed type.",
+      "minimumRefs": [
+        "F2",
+        "F23",
+        "F10"
+      ]
+    },
+    {
+      "id": "CHECK_LIST",
+      "meaning": "Proceed to the remaining checklist. The evidence is self-reported.",
+      "minimumRefs": [
+        "F2",
+        "F10"
+      ]
+    },
+    {
+      "id": "REFER_UNKNOWN",
+      "meaning": "Offer a specific draft question when a required fact remains unknown.",
+      "minimumRefs": [
+        "F10"
+      ]
+    }
+  ],
+  "extraRefs": {
+    "electricity": [
+      "F3"
+    ],
+    "water": [
+      "F3"
+    ],
+    "rent": [
+      "F4"
+    ],
+    "other": [
+      "F23"
+    ]
+  },
+  "guardRefs": {
+    "ageBoundary": [
+      "W3",
+      "F9"
+    ],
+    "incomeBoundary": [
+      "W2",
+      "F8"
+    ],
+    "otherSupport": [
+      "F20"
+    ],
+    "bank": [
+      "F19"
+    ],
+    "process": [
+      "F21",
+      "F22"
+    ]
+  }
+}

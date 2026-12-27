@@ -1,0 +1,45 @@
+{
+  "name": "navi-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Navi AI — Bilingual voice-first citizen service preparation assistant for EY Techathon 7.0 (AI for every citizen)",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
+    "dev:demo": "PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory SESSION_SECRET=local-demo-only-navi-ai-secret-32chars-min APP_ORIGIN=http://127.0.0.1:3000 next dev --hostname 127.0.0.1 --port 3000",
+    "build": "PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory BUILD_PHASE=true SESSION_SECRET=build-only-placeholder-secret-32chars-minimum next build",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
+    "start:demo": "PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory ALLOW_DEMO_IN_START=true SESSION_SECRET=local-demo-only-navi-ai-secret-32chars-min APP_ORIGIN=http://127.0.0.1:3000 next start --hostname 127.0.0.1 --port 3000",
+    "typecheck": "tsc --noEmit",
+    "lint": "npx tsc --noEmit && node scripts/lint-check.mjs",
+    "pack:validate": "tsx scripts/validate-pack.ts",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:adversarial": "tsx scripts/adversarial-runner.ts",
+    "test:browser": "playwright test",
+    "eval:dry-run": "tsx scripts/evaluate.ts --dry-run",
+    "eval": "tsx scripts/evaluate.ts",
+    "samples:generate": "tsx scripts/generate-samples.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.2.5",
+    "@fontsource-variable/noto-sans-devanagari": "5.2.5",
+    "ioredis": "5.6.0",
+    "next": "16.5.3",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "zod": "3.24.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.51.1",
+    "@types/node": "22.13.10",
+    "@types/react": "19.0.10",
+    "@types/react-dom": "19.0.4",
+    "tsx": "4.19.3",
+    "typescript": "5.8.2",
+    "vitest": "3.0.8"
+  }
+}
