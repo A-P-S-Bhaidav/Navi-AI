@@ -9,12 +9,13 @@ Repository remote: `https://github.com/A-P-S-Bhaidav/Navi-AI.git`
   - Read `ANTIGRAVITY-PROMPT.md`, `BUILD-WEBSITE.md`, `START-HERE.md`.
   - Inspected `data/delhi-demo.json`, `data/expected-files.json`, `design/reference.html`, `design/1440.png`, `design/390.png`, `tests/*`.
   - Verified baseline reference script: `node tests/check.mjs` (36 structured residence cases + 32 passages passed).
-- [ ] **M1. Project Initialization & Service Pack Module**
+- [x] **M1. Project Initialization & Service Pack Module**
   - Next.js App Router + TypeScript strict + Vitest + Playwright + local fonts + `.env.example` + `docker-compose.yml`.
   - Typed service pack loader, validator, checksum verifier, and strict `demo` vs `approved` mode isolation.
-- [ ] **M2. Domain Rule Engine & Capabilities C01–C06, C10**
+- [x] **M2. Domain Rule Engine & Capabilities C01–C06, C10**
   - Pure typed state transitions & projections, PII screening/masking, bilingual Hindi/Hinglish/English normalization & deterministic/LLM extractor.
   - C01 minimum document intelligence & bundle planner, C02 consequence-aware speech verification, C03 optional teach-back, C04 interruption state, C05 source conflict detection, C06 revision invalidation, C10 redacted reasoning history.
+  - Verified 99/99 unit tests (`pack.test.ts`, `domain.test.ts` 36 rule cases + capability tests, `spoken-scenarios.test.ts` 48 utterances).
 - [ ] **M3. Backend API, Session Security, Rate Limits & Exports (including C07)**
   - Versioned `/api/v1/*` routes, `/healthz`, `/readyz`.
   - Redis + isolated bounded memory store, CAS revisions, fencing lock, idempotency keys, atomic token-bucket rate limits & cost caps.
