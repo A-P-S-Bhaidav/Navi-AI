@@ -21,9 +21,10 @@ Repository remote: `https://github.com/A-P-S-Bhaidav/Navi-AI.git`
   - Redis + isolated bounded memory store, CAS revisions, fencing lock, idempotency keys, atomic token-bucket rate limits & cost caps.
   - Real Sarvam Saaras v4 STT / Bulbul v4 Flash TTS + Gemini/OpenAI structured extraction adapters + deterministic fixture mode + WAV synthesizer + Chromium A4 PDF generator + C07 neutral audio export.
   - Verified 114/114 unit & integration tests passing (`npm test`, `npm run typecheck`, `npm run lint`).
-- [ ] **M4. Editorial Bilingual UI (`/`, `/case`) & C04, C07, C08, C10**
+- [x] **M4. Editorial Bilingual UI (`/`, `/case`) & C04, C07, C08, C10**
   - Strict `#101010` / `#F8F7F2` / `#FFDA20` 60/30/10 design system, locally hosted Inter Variable & Noto Sans Devanagari.
   - Real Web Audio waveform & MediaRecorder + live barge-in interruption, simulated speech fixture mode in demo, source reader `<dialog>` with 2-passage conflict view, optional spoken check, "What changed?" `<details>`, downloadable audio sheet (C07), low-data mode (C08), privacy & start-over dialogs.
+  - Production build compiled cleanly with Next.js 16.5.3.
 - [ ] **M5. C09 Adversarial Testing, Offline Evaluation CLI & Full Test Matrix**
   - 36 reference rule cases, 48 spoken scenario tests, 40-item acceptance suite, 200-case C09 adversarial runner, dry-run paired baseline-vs-candidate evaluator.
 - [ ] **M6. Multi-Viewport Browser Verification, Refinements & Final Handoff**

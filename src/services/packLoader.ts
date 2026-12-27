@@ -218,21 +218,21 @@ export function loadActiveServicePack(opts?: LoadPackOptions): LoadedServiceModu
     }
     targetPath = path.isAbsolute(approvedPath)
       ? approvedPath
-      : path.resolve(process.cwd(), approvedPath);
-    if (!existsSync(targetPath)) {
+      : path.resolve(/*turbopackIgnore: true*/ process.cwd(), approvedPath);
+    if (!existsSync(/*turbopackIgnore: true*/ targetPath)) {
       throw new ServicePackError(
         'APPROVED_PACK_NOT_FOUND',
         'Configured APPROVED_PACK_PATH does not exist. Failing closed.',
       );
     }
   } else {
-    targetPath = path.resolve(process.cwd(), 'src/services/packs/delhi-demo.json');
-    if (!existsSync(targetPath)) {
+    targetPath = path.join(process.cwd(), 'src', 'services', 'packs', 'delhi-demo.json');
+    if (!existsSync(/*turbopackIgnore: true*/ targetPath)) {
       throw new ServicePackError('DEMO_PACK_NOT_FOUND', 'Bundled delhi-demo.json not found.');
     }
   }
 
-  const rawJson = readFileSync(targetPath, 'utf8');
+  const rawJson = readFileSync(/*turbopackIgnore: true*/ targetPath, 'utf8');
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(rawJson);
