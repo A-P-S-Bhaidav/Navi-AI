@@ -23,7 +23,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory ALLOW_DEMO_IN_START=true SESSION_SECRET=playwright-test-secret-minimum-32-characters APP_ORIGIN=${BASE_URL} npx next dev --hostname 127.0.0.1 --port ${PORT}`,
-    url: `${BASE_URL}/api/healthz`,
+    url: `${BASE_URL}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 60000,
   },

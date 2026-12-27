@@ -16,10 +16,11 @@ Repository remote: `https://github.com/A-P-S-Bhaidav/Navi-AI.git`
   - Pure typed state transitions & projections, PII screening/masking, bilingual Hindi/Hinglish/English normalization & deterministic/LLM extractor.
   - C01 minimum document intelligence & bundle planner, C02 consequence-aware speech verification, C03 optional teach-back, C04 interruption state, C05 source conflict detection, C06 revision invalidation, C10 redacted reasoning history.
   - Verified 99/99 unit tests (`pack.test.ts`, `domain.test.ts` 36 rule cases + capability tests, `spoken-scenarios.test.ts` 48 utterances).
-- [ ] **M3. Backend API, Session Security, Rate Limits & Exports (including C07)**
+- [x] **M3. Backend API, Session Security, Rate Limits & Exports (including C07)**
   - Versioned `/api/v1/*` routes, `/healthz`, `/readyz`.
   - Redis + isolated bounded memory store, CAS revisions, fencing lock, idempotency keys, atomic token-bucket rate limits & cost caps.
-  - Real Sarvam STT/TTS + Gemini/OpenAI structured extraction adapters + deterministic fixture mode + WAV synthesizer + Chromium A4 PDF generator + C07 neutral audio export.
+  - Real Sarvam Saaras v4 STT / Bulbul v4 Flash TTS + Gemini/OpenAI structured extraction adapters + deterministic fixture mode + WAV synthesizer + Chromium A4 PDF generator + C07 neutral audio export.
+  - Verified 114/114 unit & integration tests passing (`npm test`, `npm run typecheck`, `npm run lint`).
 - [ ] **M4. Editorial Bilingual UI (`/`, `/case`) & C04, C07, C08, C10**
   - Strict `#101010` / `#F8F7F2` / `#FFDA20` 60/30/10 design system, locally hosted Inter Variable & Noto Sans Devanagari.
   - Real Web Audio waveform & MediaRecorder + live barge-in interruption, simulated speech fixture mode in demo, source reader `<dialog>` with 2-passage conflict view, optional spoken check, "What changed?" `<details>`, downloadable audio sheet (C07), low-data mode (C08), privacy & start-over dialogs.

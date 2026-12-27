@@ -28,6 +28,12 @@ const nextConfig: NextConfig = {
       fullUrl: false,
     },
   },
+  async rewrites() {
+    return [
+      { source: '/api/healthz', destination: '/healthz' },
+      { source: '/api/readyz', destination: '/readyz' },
+    ];
+  },
   async headers() {
     const securityHeaders = [
       { key: 'Content-Security-Policy', value: cspDirectives },
