@@ -134,7 +134,14 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
     );
   }
 
-  const appOrigin = (env.APP_ORIGIN ?? 'http://127.0.0.1:3000').trim();
+  const vercelAutoOrigin = env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
+    : env.VERCEL_URL
+      ? `https://${env.VERCEL_URL.trim()}`
+      : undefined;
+  const appOrigin = (env.APP_ORIGIN ?? vercelAutoOrigin ?? 'http://127.0.0.1:3000')
+    .trim()
+    .replace(/\/+$/, '');
 
   const sarvamApiKey = (env.SARVAM_API_KEY ?? '').trim();
   const extractorVendor = ((env.EXTRACTOR_VENDOR ?? 'gemini').trim() === 'openai'

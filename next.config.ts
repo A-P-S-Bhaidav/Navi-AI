@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 
 const isProdHttps =
   process.env.NODE_ENV === 'production' &&
-  (process.env.APP_ORIGIN?.startsWith('https://') ?? false);
+  ((process.env.APP_ORIGIN?.startsWith('https://') ?? false) || Boolean(process.env.VERCEL));
 
 const cspDirectives = [
   "default-src 'self'",

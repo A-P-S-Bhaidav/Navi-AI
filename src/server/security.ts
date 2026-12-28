@@ -65,6 +65,16 @@ export function verifySameOriginRequest(req: NextRequest, config: ServerConfig):
   const origin = req.headers.get('origin');
   const allowedOrigins = new Set<string>([config.appOrigin]);
 
+  // On Vercel in demo mode, automatically permit the deployment's own VERCEL_URL / production alias
+  if (config.packMode === 'demo') {
+    if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+      allowedOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`);
+    }
+    if (process.env.VERCEL_URL) {
+      allowedOrigins.add(`https://${process.env.VERCEL_URL.trim()}`);
+    }
+  }
+
   // Allow localhost <-> 127.0.0.1 equivalence ONLY in non-production local dev on matching port
   if (process.env.NODE_ENV !== 'production') {
     try {
