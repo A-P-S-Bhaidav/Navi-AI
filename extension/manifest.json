@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Navi AI — Practice Form Helper (Local Simulator Only)",
+  "version": "1.0.0",
+  "description": "Optional scoped side-panel helper for previewing and filling user-approved non-sensitive fields on the local fictional River Library practice portal.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Open Navi AI Practice Form Helper",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "permissions": [
+    "tabs",
+    "scripting",
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:3200/*",
+    "http://127.0.0.1:3000/*"
+  ]
+}
