@@ -1,0 +1,29 @@
+{
+  "fields": ["id", "case", "sttSeconds", "ttsChars", "parsePages", "extractionPages", "expectedMicroINR"],
+  "rows": [
+    ["V01", "fixture", 0, 0, 0, 0, 0],
+    ["V02", "typed_only", 0, 0, 0, 0, 0],
+    ["V03", "one_minute", 60, 0, 0, 0, 490000],
+    ["V04", "short_stt", 6, 0, 0, 0, 49000],
+    ["V05", "quick_question", 30, 400, 0, 0, 1045000],
+    ["V06", "hi_reference", 60, 1543, 0, 0, 3576000],
+    ["V07", "hi_existing_concise", 60, 1107, 0, 0, 2704000],
+    ["V08", "hi_proposed", 60, 865, 0, 0, 2220000],
+    ["V09", "hi_plus_details", 60, 1115, 0, 0, 2720000],
+    ["V10", "en_reference", 60, 1618, 0, 0, 3726000],
+    ["V11", "en_existing_concise", 60, 1303, 0, 0, 3096000],
+    ["V12", "cold_generic", 0, 40, 0, 0, 80000],
+    ["V13", "valid_private_replay", 0, 0, 0, 0, 0],
+    ["V14", "neutral_export", 0, 150, 0, 0, 300000],
+    ["V15", "long_application", 120, 3000, 0, 0, 6980000],
+    ["V16", "long_plus_extraction", 120, 3000, 0, 4, 10980000],
+    ["V17", "local_ocr", 0, 0, 0, 0, 0],
+    ["V18", "selected_page", 0, 0, 0, 1, 1000000],
+    ["V19", "parse_only", 0, 0, 4, 0, 2000000],
+    ["V20", "both_endpoints", 0, 0, 2, 2, 3000000],
+    ["V21", "stale_but_billed", 0, 200, 0, 0, 400000],
+    ["V22", "at_case_limit", 0, 4000, 0, 0, 8000000],
+    ["V23", "over_case_limit", 0, 4001, 0, 0, 8002000],
+    ["V24", "mixed_case", 90, 925, 1, 2, 5085000]
+  ]
+}
