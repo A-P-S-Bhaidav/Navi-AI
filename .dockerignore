@@ -1,0 +1,14 @@
+node_modules
+.next
+out
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+blob-report
+coverage
+artifacts/screenshots
+.DS_Store

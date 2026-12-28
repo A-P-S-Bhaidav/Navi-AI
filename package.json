@@ -11,6 +11,7 @@
     "dev:demo": "PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory SESSION_SECRET=local-demo-only-navi-ai-secret-32chars-min APP_ORIGIN=http://127.0.0.1:3000 next dev --hostname 127.0.0.1 --port 3000",
     "build": "PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory BUILD_PHASE=true SESSION_SECRET=build-only-placeholder-secret-32chars-minimum next build",
     "start": "next start --hostname 127.0.0.1 --port 3000",
+    "start:cloud": "sh -c 'npx next start --hostname 0.0.0.0 --port ${PORT:-7860}'",
     "start:demo": "PACK_MODE=demo PROVIDER_MODE=fixture STORE_MODE=memory ALLOW_DEMO_IN_START=true SESSION_SECRET=local-demo-only-navi-ai-secret-32chars-min APP_ORIGIN=http://127.0.0.1:3000 next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "tsc --noEmit",
     "lint": "npx tsc --noEmit && node scripts/lint-check.mjs",

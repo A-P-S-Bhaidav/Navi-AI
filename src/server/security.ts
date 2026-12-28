@@ -91,7 +91,11 @@ export function verifySameOriginRequest(req: NextRequest, config: ServerConfig):
     if (secSite && secSite !== 'same-origin') {
       return false;
     }
-    const host = req.headers.get('host');
+    const forwardedHost =
+      config.trustedProxyHops > 0
+        ? req.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+        : undefined;
+    const host = forwardedHost || req.headers.get('host');
     if (!host) return false;
     return [...allowedOrigins].some((o) => {
       try {

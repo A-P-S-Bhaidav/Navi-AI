@@ -29,6 +29,18 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
+    const backendOrigin = process.env.BACKEND_ORIGIN?.trim().replace(/\/+$/, '');
+    if (backendOrigin) {
+      return {
+        beforeFiles: [
+          { source: '/api/v1/:path*', destination: `${backendOrigin}/api/v1/:path*` },
+          { source: '/healthz', destination: `${backendOrigin}/healthz` },
+          { source: '/readyz', destination: `${backendOrigin}/readyz` },
+          { source: '/api/healthz', destination: `${backendOrigin}/healthz` },
+          { source: '/api/readyz', destination: `${backendOrigin}/readyz` },
+        ],
+      };
+    }
     return [
       { source: '/api/healthz', destination: '/healthz' },
       { source: '/api/readyz', destination: '/readyz' },

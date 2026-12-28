@@ -471,9 +471,9 @@ export class RedisSessionStore implements SessionStore {
   constructor(config: ServerConfig) {
     this.idleTtlMs = config.sessionIdleTtlSeconds * 1000;
     this.client = new Redis(config.redisUrl, {
-      maxRetriesPerRequest: 1,
-      connectTimeout: 2500,
-      commandTimeout: 2500,
+      maxRetriesPerRequest: 2,
+      connectTimeout: 5000,
+      commandTimeout: 4000,
       lazyConnect: true,
       enableOfflineQueue: false,
     });
@@ -484,7 +484,11 @@ export class RedisSessionStore implements SessionStore {
 
   private async ensureConnected(): Promise<void> {
     try {
-      if (this.client.status === 'wait') {
+      if (
+        this.client.status === 'wait' ||
+        this.client.status === 'close' ||
+        this.client.status === 'end'
+      ) {
         await this.client.connect();
       }
     } catch {

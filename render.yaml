@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: navi-ai-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: TRUSTED_PROXY_HOPS
+        value: 2
+      - key: STORE_MODE
+        value: redis
+      - key: PACK_MODE
+        value: demo
+      - key: ALLOW_DEMO_IN_START
+        value: "true"
+      - key: PROVIDER_MODE
+        value: live
+      - key: EXTRACTOR_VENDOR
+        value: gemini
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APP_ORIGIN
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
