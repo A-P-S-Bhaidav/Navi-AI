@@ -164,23 +164,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     setIsPlayingAudio(false);
   }, []);
 
-  const stopMicrophoneHardware = useCallback(() => {
-    if (recTimerRef.current) {
-      clearInterval(recTimerRef.current);
-      recTimerRef.current = null;
-    }
-    if (animFrameRef.current !== null) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = null;
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {
-        // ignore
-      }
-    }
-    mediaRecorderRef.current = null;
+  const releaseAudioHardwareResources = useCallback(() => {
     if (mediaStreamRef.current) {
       for (const track of mediaStreamRef.current.getTracks()) {
         track.stop();
@@ -191,10 +175,41 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       audioCtxRef.current.close().catch(() => {});
       audioCtxRef.current = null;
     }
-    setIsRecording(false);
-    setRecordingSeconds(0);
-    setAnalyserLevels(ZERO_BARS);
   }, []);
+
+  const stopMicrophoneHardware = useCallback(
+    (forceReleaseImmediately = false) => {
+      if (recTimerRef.current) {
+        clearInterval(recTimerRef.current);
+        recTimerRef.current = null;
+      }
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (recorder && recorder.state !== 'inactive') {
+        try {
+          if (typeof recorder.requestData === 'function') {
+            recorder.requestData();
+          }
+          recorder.stop();
+        } catch {
+          releaseAudioHardwareResources();
+        }
+      } else {
+        releaseAudioHardwareResources();
+      }
+      if (forceReleaseImmediately) {
+        releaseAudioHardwareResources();
+      }
+      setIsRecording(false);
+      setRecordingSeconds(0);
+      setAnalyserLevels(ZERO_BARS);
+    },
+    [releaseAudioHardwareResources],
+  );
 
   const playServerResponseAudio = useCallback(
     async (
@@ -348,12 +363,21 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     }
   }, [applyServerPayload, stopPlaybackImmediately]);
 
-  // Update <html lang="..."> dynamically whenever UI locale changes (WCAG 3.1.1)
+  // Update <html lang="..."> and tab <title> dynamically whenever UI locale changes (WCAG 3.1.1)
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
+      const isCaseRoute =
+        typeof window !== 'undefined' && window.location.pathname.startsWith('/case');
+      document.title = isCaseRoute
+        ? locale === 'hi'
+          ? 'आपकी केस फ़ाइल — Navi AI'
+          : 'Your Case File — Navi AI'
+        : locale === 'hi'
+          ? 'Navi AI — नागरिक सेवा वॉइस सहायक'
+          : 'Navi AI — Voice Citizen Service Guide';
     }
-  }, [locale]);
+  }, [locale, projection?.revision]);
 
   // Cooldown countdown timer for 429 Retry-After (Section 6.2)
   useEffect(() => {
@@ -493,19 +517,29 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         return;
       }
 
+      const isSimulatedMode = projection?.isSimulatedProvider ?? false;
       setErrorBanner({
-        title: code === 'FIXTURE_MODE_LIVE_MIC_UNCONFIGURED'
-          ? locale === 'hi'
-            ? 'सिम्युलेटेड डेमो मोड सक्रिय है (लाइव STT कुंजी कॉन्फ़िगर नहीं है)।'
-            : 'Simulated demo mode is active (live STT key not configured).'
-          : msg,
+        title:
+          code === 'FIXTURE_MODE_LIVE_MIC_UNCONFIGURED'
+            ? locale === 'hi'
+              ? 'सिम्युलेटेड डेमो मोड सक्रिय है (लाइव STT कुंजी कॉन्फ़िगर नहीं है)।'
+              : 'Simulated demo mode is active (live STT key not configured).'
+            : code === 'UNUSABLE_SPEECH'
+              ? locale === 'hi'
+                ? 'उस रिकॉर्डिंग में स्पष्ट शब्द सुनाई नहीं दिए।'
+                : 'I could not hear clear words in that clip.'
+              : msg,
         remedy:
-          locale === 'hi'
-            ? 'नीचे "सिम्युलेटेड स्पीच" क्लिप चुनें या "टाइप करके लिखें" का उपयोग करें।'
-            : 'Use a "Simulated speech" clip below or select "Type instead".',
+          isSimulatedMode || code === 'FIXTURE_MODE_LIVE_MIC_UNCONFIGURED'
+            ? locale === 'hi'
+              ? 'नीचे "सिम्युलेटेड स्पीच" क्लिप चुनें या "टाइप करके लिखें" का उपयोग करें।'
+              : 'Use a "Simulated speech" clip below or select "Type instead".'
+            : locale === 'hi'
+              ? 'कृपया माइक के पास थोड़ा स्पष्ट बोलें या नीचे "टाइप करके लिखें" का उपयोग करें।'
+              : 'Please try speaking again clearly or select "Type instead" below.',
       });
     },
-    [locale, refreshCanonicalSession, stopPlaybackImmediately],
+    [locale, projection?.isSimulatedProvider, refreshCanonicalSession, stopPlaybackImmediately],
   );
 
   const createNewServerSession = useCallback(async (): Promise<{
@@ -565,7 +599,14 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         const fd = new FormData();
         fd.append('requestId', reqId);
         fd.append('baseRevision', String(baseRev));
-        fd.append('audio', blob, 'turn.webm');
+        const ext = blob.type.includes('mp4')
+          ? 'm4a'
+          : blob.type.includes('ogg')
+            ? 'ogg'
+            : blob.type.includes('wav')
+              ? 'wav'
+              : 'webm';
+        fd.append('audio', blob, `turn.${ext}`);
 
         const res = await fetch('/api/v1/turn', {
           method: 'POST',
@@ -667,6 +708,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           const chunks = recordedChunksRef.current;
           recordedChunksRef.current = [];
           const mime = recorder.mimeType || chosenMime || 'audio/webm';
+          releaseAudioHardwareResources();
           if (chunks.length > 0) {
             const blob = new Blob(chunks, { type: mime });
             if (blob.size > 0) {
@@ -782,7 +824,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     if (mediaRecorderRef.current) {
       mediaRecorderRef.current.onstop = null;
     }
-    stopMicrophoneHardware();
+    stopMicrophoneHardware(true);
   }, [stopMicrophoneHardware]);
 
   // C04 Live Interruption: silences local playback synchronously (< 15ms) before starting speech capture!

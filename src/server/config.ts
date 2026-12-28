@@ -65,8 +65,21 @@ function intEnv(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
+function cleanEnv(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw.trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
+function normalizeGeminiModel(raw: string | undefined): string {
+  const cleaned = cleanEnv(raw);
+  if (!cleaned || cleaned === 'gemini-2.5-flash') {
+    return 'gemini-3.5-flash-lite';
+  }
+  return cleaned;
+}
+
 function normalizeRedisUrl(raw: string): string {
-  let cleaned = raw.trim();
+  let cleaned = cleanEnv(raw);
   const cliMatch = cleaned.match(/-u\s+(rediss?:\/\/\S+)/i);
   if (cliMatch?.[1]) {
     cleaned = cliMatch[1];
@@ -133,12 +146,12 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
     );
   }
 
-  const sessionSecret = (
+  const sessionSecret = cleanEnv(
     env.SESSION_SECRET ??
-    (packMode === 'demo' && providerMode === 'fixture' && !isProdRuntime
-      ? 'local-dev-demo-only-ephemeral-secret-32chars'
-      : '')
-  ).trim();
+      (packMode === 'demo' && providerMode === 'fixture' && !isProdRuntime
+        ? 'local-dev-demo-only-ephemeral-secret-32chars'
+        : ''),
+  );
 
   if (sessionSecret.length < 32) {
     throw new ConfigValidationError(
@@ -156,12 +169,12 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
     .trim()
     .replace(/\/+$/, '');
 
-  const sarvamApiKey = (env.SARVAM_API_KEY ?? '').trim();
-  const extractorVendor = ((env.EXTRACTOR_VENDOR ?? 'gemini').trim() === 'openai'
+  const sarvamApiKey = cleanEnv(env.SARVAM_API_KEY);
+  const extractorVendor = (cleanEnv(env.EXTRACTOR_VENDOR) === 'openai'
     ? 'openai'
     : 'gemini') as 'gemini' | 'openai';
-  const geminiApiKey = (env.GEMINI_API_KEY ?? '').trim();
-  const openaiApiKey = (env.OPENAI_API_KEY ?? '').trim();
+  const geminiApiKey = cleanEnv(env.GEMINI_API_KEY);
+  const openaiApiKey = cleanEnv(env.OPENAI_API_KEY);
 
   if (providerMode === 'live' && !isBuildPhase) {
     if (!sarvamApiKey) {
@@ -207,16 +220,16 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
     extractor: {
       vendor: extractorVendor,
       geminiApiKey,
-      geminiModel: (env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim(),
+      geminiModel: normalizeGeminiModel(env.GEMINI_MODEL),
       openaiApiKey,
-      openaiModel: (env.OPENAI_MODEL ?? 'gpt-4o-mini').trim(),
+      openaiModel: cleanEnv(env.OPENAI_MODEL) || 'gpt-4o-mini',
     },
     timeouts: {
-      sttMs: intEnv('STT_TIMEOUT_MS', 5000),
-      extractMs: intEnv('EXTRACT_TIMEOUT_MS', 3000),
-      ttsMs: intEnv('TTS_TIMEOUT_MS', 5000),
+      sttMs: intEnv('STT_TIMEOUT_MS', 8000),
+      extractMs: intEnv('EXTRACT_TIMEOUT_MS', 6500),
+      ttsMs: intEnv('TTS_TIMEOUT_MS', 8000),
       pdfMs: intEnv('PDF_TIMEOUT_MS', 10000),
-      turnDeadlineMs: intEnv('TURN_DEADLINE_MS', 12000),
+      turnDeadlineMs: intEnv('TURN_DEADLINE_MS', 16000),
     },
     limits: {
       maxAudioSecondsPerTurn: intEnv('MAX_AUDIO_SECONDS_PER_TURN', 25),

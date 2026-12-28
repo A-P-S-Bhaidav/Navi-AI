@@ -7,9 +7,18 @@ import { Header } from '@/components/Header';
 import { GlobalDialogs } from '@/components/Dialogs';
 
 export const metadata: Metadata = {
-  title: 'Navi AI — Citizen Service Preparation Assistant',
+  title: {
+    default: 'Navi AI — Voice Citizen Service Guide',
+    template: '%s — Navi AI',
+  },
+  applicationName: 'Navi AI',
   description:
-    'Bilingual Hindi and Hinglish voice assistant for source-linked citizen service document preparation.',
+    'Bilingual Hindi, Hinglish, and English voice assistant for source-linked citizen service document preparation.',
+  icons: {
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
 };
 
 export const viewport: Viewport = {

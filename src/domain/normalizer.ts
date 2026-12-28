@@ -48,10 +48,10 @@ export interface ParsedDurationSpan {
 export function parseDurationMonthsFromClause(clauseRaw: string): ParsedDurationSpan | null {
   const clause = toAsciiDigits(clauseRaw.toLowerCase());
 
-  // Ignore "10th / tenth / dasvi" school class markers so they are never mistaken for 10 years
+  // Ignore "10th / tenth / dasvi / 10वीं / marksheet" school class markers so they are never mistaken for 10 years
   const cleaned = clause
-    .replace(/\b(10th|tenth|dasvi|dasvin|matric|matriculation|class\s*10)\b/gi, ' [CLASS10] ')
-    .replace(/दसवीं|मैट्रिक/g, ' [CLASS10] ');
+    .replace(/\b(10th|10vi|tenth|dasvi|dasvin|matric|matriculation|marksheet|class\s*10)\b/gi, ' [CLASS10] ')
+    .replace(/10\s*वीं|दसवीं|मैट्रिक|मार्कशीट/g, ' [CLASS10] ');
 
   const hasMonthUnit = /\b(months?|mahine|mahina|maah)\b|महीने|महीना|माह/i.test(cleaned);
   const hasYearUnit = /\b(years?|yrs?|saal|sal|varsh)\b|साल|वर्ष/i.test(cleaned);
@@ -473,9 +473,10 @@ export function extractFromUtteranceDeterministic(
 
   // Explicit "I don't know / ask a person" (S46) or "stop here and give me what we have" (S10)
   if (
-    /\b(i\s+don'?t\s+know|can\s+i\s+ask\s+a\s+person|mujhe\s+nahi\s+pata|pata\s+nahi|पता\s+नहीं)\b/i.test(
+    (/\b(i\s+don'?t\s+know|can\s+i\s+ask\s+a\s+person|mujhe\s+nahi\s+pata|pata\s+nahi)\b/i.test(
       lower,
-    ) &&
+    ) ||
+      /पता\s+नहीं|मुझे\s+नहीं\s+पता/.test(lower)) &&
     !ctx.inTeachBack
   ) {
     return {
@@ -503,11 +504,13 @@ export function extractFromUtteranceDeterministic(
 
   // Pure confirmation or denial when a confirmation is pending (and no new facts are introduced)
   const isPureYes =
-    /^\s*(haan|han|haan\s+ji|yes|yes\s+correct|sahi\s+hai|bilkul\s+sahi|ठीक\s+है|हाँ|हां|सही\s+है)[.?!।]*\s*$/i.test(
+    /^\s*(haan|han|haan\s+ji|ji\s+haan|yes|yes\s*,?\s*(correct|that'?s\s+right|right)|sahi\s+hai|haan\s*,?\s*(ji\s*,?\s*)?sahi\s+hai|bilkul(\s+sahi(\s+hai)?)?|ठीक\s+है|हाँ(\s+जी)?(\s*,\s*सही\s+है)?|जी\s+हाँ|हां(\s+जी)?|सही\s+है|बिल्कुल(\s+सही(\s+है)?)?)[.?!।]*\s*$/i.test(
       lower,
     );
   const isPureNo =
-    /^\s*(nahi|nahin|no|galat|cancel|नहीं|गलत)[.?!।]*\s*$/i.test(lower);
+    /^\s*(nahi(\s+ji)?|nahin(\s+ji)?|no(\s*,?\s*change(\s+it)?)?|galat(\s+hai)?|cancel|नहीं(\s+जी)?|गलत(\s+है)?)[.?!।]*\s*$/i.test(
+      lower,
+    );
 
   if (isPureYes) {
     return {
@@ -551,14 +554,19 @@ export function extractFromUtteranceDeterministic(
 
   // 2. Scope detection
   const mentionsDelhi = /\b(delhi|dilli)\b|दिल्ली/i.test(lower);
+  const mentionsNonDelhiPlace =
+    /\b(gurgaon|gurugram|noida|faridabad|ghaziabad|up|uttar\s+pradesh|bihar|jaipur|mumbai|haryana|punjab|mp|rajasthan)\b|गुड़गांव|गुरुग्राम|नोएडा|फ़रीदाबाद|गाज़ियाबाद|बिहार|हरियाणा|मुंबई/i.test(
+      lower,
+    );
   const mentionsWidowPension =
     /\b(widow\s+pension|women\s+in\s+distress|vidhwa\s+pension)\b|विधवा\s+पेंशन/i.test(lower);
   const mentionsGenericPensionOnly =
     !ctx.scopeKnown &&
     !mentionsWidowPension &&
-    /\b(pension\s+chahiye|pension\s+ke\s+liye)\b|पेंशन\s+चाहिए/i.test(lower);
+    (/\b(pension\s+chahiye|pension\s+ke\s+liye|pension\s+banwani)\b/i.test(lower) ||
+      /पेंशन\s+चाहिए|पेंशन\s+के\s+लिए|पेंशन\s+बनवानी/.test(lower));
 
-  if (mentionsWidowPension && (mentionsDelhi || ctx.scopeKnown)) {
+  if (mentionsWidowPension && (mentionsDelhi || ctx.scopeKnown || !mentionsNonDelhiPlace)) {
     candidates.push({
       field: 'service_scope',
       value: 'delhi_widow_pension_new',
@@ -755,7 +763,7 @@ export function extractFromUtteranceDeterministic(
         cl,
       );
     const clauseIsChecklistOther =
-      /\b(aadhaar|aadhar|dasvi|10th|tenth|matric|birth\s+certificate|attendance\s+note|death\s+certificate|cremation|photo|declaration|passbook|statement|account|khata)\b|आधार|दसवीं|जन्म|मृत्यु|श्मशान|फोटो|स्वघोषणा|पासबुक|खाता/i.test(
+      /\b(aadhaar|aadhar|dasvi|dasvin|10th|10vi|tenth|matric|marksheet|birth\s+certificate|attendance\s+note|death\s+certificate|cremation|photo|declaration|passbook|statement|account|khata)\b|10\s*वीं|आधार|दसवीं|मार्कशीट|जन्म|मृत्यु|डेथ\s+सर्टिफिकेट|श्मशान|फोटो|स्वघोषणा|पासबुक|खाता/i.test(
         cl,
       );
 
@@ -789,12 +797,14 @@ export function extractFromUtteranceDeterministic(
         continue;
       }
 
-      // Above threshold relation: "Paanch saal se zyada ho gaye" / "more than five years" (S10)
+      // Above threshold relation: "Paanch saal se zyada ho gaye" / "more than five years" / "bachpan se" (S10, EVAL_09)
       if (
-        /\b(paanch|panch|five|5)\s*(saal|years?|साल)\s*(se\s+zyada|se\s+jyada|से\s+ज़्यादा|से\s+ज्यादा|से\s+अधिक)\b/i.test(
+        /\b(paanch|panch|five|5)\s*(saal|years?|साल)\s*(se\s+zyada|se\s+jyada)\b/i.test(cl) ||
+        /(?:पाँच|पांच|5)\s*साल\s*(?:से\s+ज़्यादा|से\s+ज्यादा|से\s+अधिक)/.test(cl) ||
+        /\bmore\s+than\s+(five|5)\s+years?\b/i.test(cl) ||
+        /\b(bachpan\s+se|paidaish\s+se|shuru\s+se|born\s+(and\s+brought\s+up\s+)?in\s+delhi)\b|बचपन\s+से|पैदाइश\s+से|शुरू\s+से/i.test(
           cl,
-        ) ||
-        /\bmore\s+than\s+(five|5)\s+years?\b/i.test(cl)
+        )
       ) {
         candidates.push({
           field: 'residence_duration_months',
@@ -827,7 +837,11 @@ export function extractFromUtteranceDeterministic(
       }
 
       // Volunteered applicant age 18 boundary (S34)
-      if (/\b(age|umra|उम्र|आयु)\b.*\b(18|atharah|अठारह)\b/i.test(cl) || /\bi\s+am\s+(exactly\s+)?18\s+years?\s+old\b/i.test(cl)) {
+      if (
+        ((/\b(age|umra)\b/i.test(cl) || /उम्र|आयु/.test(cl)) &&
+          (/\b(18|atharah)\b/i.test(cl) || /अठारह/.test(cl))) ||
+        /\bi\s+am\s+(exactly\s+)?18\s+years?\s+old\b/i.test(cl)
+      ) {
         candidates.push({
           field: 'volunteered_age_years',
           value: 18,
@@ -841,7 +855,10 @@ export function extractFromUtteranceDeterministic(
       }
 
       // Volunteered income 1 lakh boundary (S35)
-      if (/\b(income|aay|आय|कमाई)\b.*\b(one\s+lakh|ek\s+lakh|1\s*lakh|1,00,000|100000|एक\s+लाख)\b/i.test(cl)) {
+      if (
+        (/\b(income|aay)\b/i.test(cl) || /आय|कमाई/.test(cl)) &&
+        (/\b(one\s+lakh|ek\s+lakh|1\s*lakh|1,00,000|100000)\b/i.test(cl) || /एक\s+लाख/.test(cl))
+      ) {
         candidates.push({
           field: 'volunteered_income_inr',
           value: 100000,
@@ -858,9 +875,8 @@ export function extractFromUtteranceDeterministic(
       if (
         parsedDur &&
         (clauseMentionsDelhi ||
-          /\b(yahan|lived|stay|living|rehne|reh\s+rahi|ho\s+gaye|se\s+hoon|यहाँ|रह\s+रही|से\s+हूँ|पूरे\s+हुए)\b/i.test(
-            cl,
-          ) ||
+          /\b(yahan|lived|stay|living|rehne|reh\s+rahi|ho\s+gaye|se\s+hoon)\b/i.test(cl) ||
+          /यहाँ|रह\s+रही|रहते|से\s+हूँ|पूरे\s+हुए|हो\s+गए/.test(cl) ||
           ctx.lastQuestionTopic === 'duration' ||
           !ctx.residenceDurationKnown)
       ) {
@@ -1088,7 +1104,7 @@ export function extractFromUtteranceDeterministic(
 
     // --- C. Remaining 9-Row Checklist Extraction (C01) ---
     // 1. Age proof: Class 10 certificate (F26) vs Birth Certificate (F24) vs Attendance note (S12) vs Daughter's certificate (S41)
-    if (/\b(attendance\s+note|class\s+attendance|उपस्थिति\s+पर्ची)\b/i.test(cl)) {
+    if (/\b(attendance\s+note|class\s+attendance)\b/i.test(cl) || /उपस्थिति\s+पर्ची/.test(cl)) {
       candidates.push({
         field: 'checklist_age',
         value: { status: 'clarify', option: 'attendance_note' },
@@ -1103,9 +1119,11 @@ export function extractFromUtteranceDeterministic(
         detail: 'Class attendance note is not a Class 10 certificate',
       });
     } else if (
-      /\b(dasvi|dasvin|10th|tenth|matric|matriculation|class\s*10)\b|दसवीं|मैट्रिक/i.test(cl)
+      /\b(dasvi|dasvin|10th|10vi|tenth|matric|matriculation|marksheet|class\s*10)\b|10\s*वीं|दसवीं|मैट्रिक|मार्कशीट/i.test(
+        cl,
+      )
     ) {
-      if (/\b(beti\s+ka|meri\s+beti|daughter'?s|बच्चे\s+का|बेटी\s+का)\b/i.test(cl)) {
+      if (/\b(beti\s+ka|meri\s+beti|daughter'?s)\b/i.test(cl) || /बच्चे\s+का|बेटी\s+का|बेटी\s+की/.test(cl)) {
         candidates.push({
           field: 'checklist_age',
           value: { status: 'unchecked', option: null, reopenReason: 'daughter_document' },
@@ -1126,7 +1144,11 @@ export function extractFromUtteranceDeterministic(
           evidenceSpan: clause,
         });
       }
-    } else if (/\b(birth\s+certificate|age\s+proof)\b|जन्म\s+प्रमाणपत्र|उम्र\s+का\s+प्रमाण/i.test(cl)) {
+    } else if (
+      /\b(birth\s+certificate|age\s+proof)\b|जन्म\s+प्रमाणपत्र|बर्थ\s+सर्टिफिकेट|उम्र\s+का\s+प्रमाण/i.test(
+        cl,
+      )
+    ) {
       if (!hasNegation(cl)) {
         candidates.push({
           field: 'checklist_age',
@@ -1141,7 +1163,10 @@ export function extractFromUtteranceDeterministic(
     }
 
     // 2. Proof of husband's death: Death certificate (D1) OR Cremation slip (D2)
-    if (/\b(cremation\s+slip|shamshan|श्मशान|दाह[\s-]*संस्कार)\b/i.test(cl) && !hasNegation(cl)) {
+    if (
+      (/\b(cremation\s+slip|shamshan)\b/i.test(cl) || /श्मशान|दाह[\s-]*संस्कार/.test(cl)) &&
+      !hasNegation(cl)
+    ) {
       candidates.push({
         field: 'checklist_status',
         value: { status: 'reported', option: 'cremation_slip' },
@@ -1151,7 +1176,10 @@ export function extractFromUtteranceDeterministic(
         subject: 'applicant',
         evidenceSpan: clause,
       });
-    } else if (/\b(death\s+certificate|मृत्यु\s+प्रमाणपत्र)\b/i.test(cl) && !hasNegation(cl)) {
+    } else if (
+      (/\b(death\s+certificate)\b/i.test(cl) || /मृत्यु\s+प्रमाणपत्र|डेथ\s+सर्टिफिकेट/.test(cl)) &&
+      !hasNegation(cl)
+    ) {
       candidates.push({
         field: 'checklist_status',
         value: { status: 'reported', option: 'death_certificate' },
@@ -1165,8 +1193,8 @@ export function extractFromUtteranceDeterministic(
 
     // 3. Aadhaar card (F11) — distinguish from "Aadhaar linked bank account"
     if (
-      /\b(aadhaar\s+card|aadhar\s+card)\b|आधार\s+कार्ड/i.test(cl) &&
-      !/\b(linked|account|khata)\b/i.test(cl)
+      (/\b(aadhaar(\s+card)?|aadhar(\s+card)?)\b/i.test(cl) || /आधार(\s+कार्ड)?/.test(cl)) &&
+      !(/\b(linked|link|account|khata|bank)\b/i.test(cl) || /लिंक|खाता|बैंक/.test(cl))
     ) {
       candidates.push({
         field: 'checklist_id',
@@ -1180,7 +1208,7 @@ export function extractFromUtteranceDeterministic(
     }
 
     // 4. Bank account (F19): Single-operated Aadhaar-linked Delhi account vs Joint account (S44, S48)
-    if (/\b(joint\s+account|joint\s+hai|संयुक्त\s+खाता)\b/i.test(cl)) {
+    if (/\b(joint\s+account|joint\s+hai)\b/i.test(cl) || /संयुक्त\s+खाता|जॉइंट\s+अकाउंट/.test(cl)) {
       candidates.push({
         field: 'checklist_account',
         value: { status: 'clarify', option: 'joint_account' },
@@ -1191,9 +1219,10 @@ export function extractFromUtteranceDeterministic(
         evidenceSpan: clause,
       });
     } else if (
-      /\b(single\s+(operated\s+)?account|delhi\s+ka\s+single\s+account|अकेले\s+का\s+खाता)\b/i.test(
+      (/\b(single\s+(operated\s+)?account|delhi\s+ka\s+single\s+account|bank\s+account)\b/i.test(
         cl,
-      ) &&
+      ) ||
+        /अकेले\s+का\s+खाता|बैंक\s+खाता|बैंक\s+अकाउंट/.test(cl)) &&
       !hasNegation(cl)
     ) {
       candidates.push({

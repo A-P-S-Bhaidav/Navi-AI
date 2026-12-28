@@ -280,6 +280,92 @@ export const LlmExtractionSchema = z
   })
   .strict();
 
+function normalizeLlmCandidateValue(
+  field: string,
+  rawVal: unknown,
+  polarity: 'affirmative' | 'negative',
+  unit: string | null,
+): unknown {
+  if (field === 'service_scope') {
+    const s = String(rawVal ?? '').toLowerCase();
+    if (s.includes('other')) return 'other_service';
+    if (s.includes('payment') || s.includes('existing')) return 'existing_payment_issue';
+    if (s.includes('clarify')) return 'clarify_scope';
+    return 'delhi_widow_pension_new';
+  }
+  if (field === 'residence_duration_months') {
+    const n = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+    if (!Number.isFinite(n)) return 60;
+    return unit === 'years' && n <= 20 ? Math.round(n * 12) : Math.round(n);
+  }
+  if (field === 'residence_evidence') {
+    if (rawVal && typeof rawVal === 'object') {
+      return rawVal;
+    }
+    const s = String(rawVal ?? '').toLowerCase();
+    if (polarity === 'negative' || s === 'none') {
+      return { type: null, coverage: 'none', months: null, ownership: 'applicant' };
+    }
+    const type = s.includes('water')
+      ? 'water'
+      : s.includes('rent')
+        ? 'rent'
+        : s.includes('gas')
+          ? 'gas'
+          : s.includes('tele')
+            ? 'telephone'
+            : 'electricity';
+    return { type, coverage: 'unknown', months: null, ownership: 'applicant' };
+  }
+  if (field === 'checklist_age') {
+    if (rawVal && typeof rawVal === 'object' && 'status' in (rawVal as Record<string, unknown>)) {
+      return rawVal;
+    }
+    const s = String(rawVal ?? '').toLowerCase();
+    const isClass10 = s.includes('10') || s.includes('matric') || s.includes('marksheet');
+    return {
+      status: polarity === 'negative' ? 'missing' : 'reported',
+      option: isClass10 ? 'class10_certificate' : 'birth_certificate',
+    };
+  }
+  if (field === 'checklist_status') {
+    if (rawVal && typeof rawVal === 'object' && 'status' in (rawVal as Record<string, unknown>)) {
+      return rawVal;
+    }
+    const s = String(rawVal ?? '').toLowerCase();
+    return {
+      status: 'reported',
+      option: s.includes('cremat') ? 'cremation_slip' : 'death_certificate',
+    };
+  }
+  if (field === 'checklist_account') {
+    if (rawVal && typeof rawVal === 'object' && 'status' in (rawVal as Record<string, unknown>)) {
+      return rawVal;
+    }
+    const s = String(rawVal ?? '').toLowerCase();
+    if (s.includes('joint')) {
+      return { status: 'clarify', option: 'joint_account' };
+    }
+    return {
+      status: polarity === 'negative' ? 'missing' : 'reported',
+      option: 'single_delhi_aadhaar_linked',
+    };
+  }
+  if (
+    field === 'checklist_id' ||
+    field === 'checklist_records' ||
+    field === 'checklist_photo' ||
+    field === 'checklist_declaration'
+  ) {
+    if (rawVal && typeof rawVal === 'object' && 'status' in (rawVal as Record<string, unknown>)) {
+      return rawVal;
+    }
+    const isMissing = polarity === 'negative' || rawVal === false || rawVal === 'missing';
+    return { status: isMissing ? 'missing' : 'reported' };
+  }
+  return rawVal ?? null;
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -515,7 +601,16 @@ export async function extractStructuredTurn(
     };
   }
 
-  llmCircuit.assertClosed('Fact extraction');
+  try {
+    llmCircuit.assertClosed('Fact extraction');
+  } catch {
+    return {
+      extraction: deterministic,
+      tokensUsed: 0,
+      providerLatencyMs: Math.round(performance.now() - start),
+      estimatedCostInr: 0,
+    };
+  }
 
   const userPayload = JSON.stringify({
     sanitizedUtterance: redaction.sanitizedText,
@@ -526,70 +621,90 @@ export async function extractStructuredTurn(
     },
   });
 
-  // At most 1 repair attempt within time budget (Section 5.4)
+  const geminiModels = opts?.fetchImpl
+    ? [config.extractor.geminiModel]
+    : Array.from(
+        new Set([
+          config.extractor.geminiModel,
+          'gemini-3.5-flash-lite',
+          'gemini-flash-lite-latest',
+          'gemini-2.5-flash-lite',
+        ]),
+      );
+
+  // At most 1 schema-repair attempt within time budget (Section 5.4); falls back safely to deterministic if upstream LLM errors
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       let rawModelText = '';
       let tokensUsed = 250;
 
       if (config.extractor.vendor === 'gemini') {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          config.extractor.geminiModel,
-        )}:generateContent?key=${encodeURIComponent(config.extractor.geminiApiKey)}`;
+        let geminiOk = false;
+        for (const modelName of geminiModels) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelName,
+          )}:generateContent?key=${encodeURIComponent(config.extractor.geminiApiKey)}`;
 
-        const res = await fetchWithTimeout(
-          url,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: STRUCTURED_EXTRACTOR_SYSTEM_PROMPT }],
-              },
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
-                    {
-                      text:
-                        attempt === 0
-                          ? userPayload
-                          : `${userPayload}\nPrevious response failed strict JSON schema validation. Return strictly valid JSON matching {intent, candidates, ambiguities}.`,
-                    },
-                  ],
+          const res = await fetchWithTimeout(
+            url,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: {
+                  parts: [{ text: STRUCTURED_EXTRACTOR_SYSTEM_PROMPT }],
                 },
-              ],
-              generationConfig: {
-                temperature: 0,
-                maxOutputTokens: 1024,
-                responseMimeType: 'application/json',
-              },
-            }),
-          },
-          config.timeouts.extractMs,
-          opts?.signal,
-          opts?.fetchImpl,
-        );
-
-        if (!res.ok) {
-          llmCircuit.recordFailure();
-          throw new ProviderOperationError(
-            'EXTRACTOR_UPSTREAM_ERROR',
-            'Could not verify that answer right now. Your previous facts remain saved — please try again.',
-            503,
-            true,
+                contents: [
+                  {
+                    role: 'user',
+                    parts: [
+                      {
+                        text:
+                          attempt === 0
+                            ? userPayload
+                            : `${userPayload}\nPrevious response failed strict JSON schema validation. Return strictly valid JSON matching {intent, candidates, ambiguities}.`,
+                      },
+                    ],
+                  },
+                ],
+                generationConfig: {
+                  temperature: 0,
+                  maxOutputTokens: 1024,
+                  responseMimeType: 'application/json',
+                },
+              }),
+            },
+            config.timeouts.extractMs,
+            opts?.signal,
+            opts?.fetchImpl,
           );
+
+          if (!res.ok) {
+            continue;
+          }
+          const json = (await res.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+            }>;
+            usageMetadata?: { totalTokenCount?: number };
+          };
+          const parts = json.candidates?.[0]?.content?.parts ?? [];
+          const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];
+          rawModelText = answerPart?.text ?? '';
+          tokensUsed = json.usageMetadata?.totalTokenCount ?? 250;
+          geminiOk = true;
+          break;
         }
-        const json = (await res.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string; thought?: boolean }> };
-          }>;
-          usageMetadata?: { totalTokenCount?: number };
-        };
-        const parts = json.candidates?.[0]?.content?.parts ?? [];
-        const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];
-        rawModelText = answerPart?.text ?? '';
-        tokensUsed = json.usageMetadata?.totalTokenCount ?? 250;
+
+        if (!geminiOk) {
+          llmCircuit.recordFailure();
+          return {
+            extraction: deterministic,
+            tokensUsed: 0,
+            providerLatencyMs: Math.round(performance.now() - start),
+            estimatedCostInr: 0,
+          };
+        }
       } else {
         const res = await fetchWithTimeout(
           'https://api.openai.com/v1/chat/completions',
@@ -617,12 +732,12 @@ export async function extractStructuredTurn(
 
         if (!res.ok) {
           llmCircuit.recordFailure();
-          throw new ProviderOperationError(
-            'EXTRACTOR_UPSTREAM_ERROR',
-            'Could not verify that answer right now. Your previous facts remain saved — please try again.',
-            503,
-            true,
-          );
+          return {
+            extraction: deterministic,
+            tokensUsed: 0,
+            providerLatencyMs: Math.round(performance.now() - start),
+            estimatedCostInr: 0,
+          };
         }
         const json = (await res.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
@@ -636,22 +751,28 @@ export async function extractStructuredTurn(
       const validated = LlmExtractionSchema.safeParse(parsedJson);
       if (!validated.success) {
         if (attempt === 0) continue;
-        throw new ProviderOperationError(
-          'EXTRACTOR_INVALID_SCHEMA',
-          'I could not reliably understand that answer. No changes were saved — please rephrase.',
-          422,
-          true,
-        );
+        return {
+          extraction: deterministic,
+          tokensUsed: 0,
+          providerLatencyMs: Math.round(performance.now() - start),
+          estimatedCostInr: 0,
+        };
       }
 
       // Server-side evidence span verification: every candidate's evidenceSpan must actually appear in sanitizedText!
       const verifiedCandidates = validated.data.candidates
-        .filter((c) =>
-          redaction.sanitizedText.toLowerCase().includes(c.evidenceSpan.toLowerCase()),
-        )
+        .filter((c) => {
+          if (c.polarity === 'negative' && c.field === 'checklist_age') {
+            const hasPositiveAge = validated.data.candidates.some(
+              (other) => other.field === 'checklist_age' && other.polarity === 'affirmative',
+            );
+            if (hasPositiveAge) return false;
+          }
+          return redaction.sanitizedText.toLowerCase().includes(c.evidenceSpan.toLowerCase());
+        })
         .map((c) => ({
           ...c,
-          value: c.value ?? null,
+          value: normalizeLlmCandidateValue(c.field, c.value, c.polarity, c.unit),
         }));
 
       llmCircuit.recordSuccess();
@@ -669,25 +790,15 @@ export async function extractStructuredTurn(
         providerLatencyMs: Math.round(performance.now() - start),
         estimatedCostInr: (tokensUsed / 1000) * 0.05,
       };
-    } catch (err) {
-      if (err instanceof ProviderOperationError) throw err;
-      if ((err as Error)?.name === 'AbortError') {
-        llmCircuit.recordFailure();
-        throw new ProviderOperationError(
-          'EXTRACTOR_TIMEOUT',
-          'Checking your answer took too long. Nothing was changed — please try again.',
-          504,
-          true,
-        );
-      }
+    } catch {
       if (attempt === 1) {
         llmCircuit.recordFailure();
-        throw new ProviderOperationError(
-          'EXTRACTOR_MALFORMED_OUTPUT',
-          'Could not interpret that answer safely. Your case file was preserved — please rephrase.',
-          422,
-          true,
-        );
+        return {
+          extraction: deterministic,
+          tokensUsed: 0,
+          providerLatencyMs: Math.round(performance.now() - start),
+          estimatedCostInr: 0,
+        };
       }
     }
   }
