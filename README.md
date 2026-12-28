@@ -1,3 +1,11 @@
+---
+title: Navi AI Backend
+colorFrom: yellow
+colorTo: gray
+sdk: docker
+app_port: 7860
+---
+
 # Navi AI — Bilingual Voice Citizen Service Preparation Assistant
 
 **EY Techathon 7.0 · AI for every citizen**
