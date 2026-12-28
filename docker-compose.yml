@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
-    # Ephemeral in-memory store only: disable RDB snapshots and AOF persistence
+    # Ephemeral in-memory store only: disable RDB snapshots and AOF persistence (600s idle TTL)
     command: >
       redis-server
       --save ""
@@ -14,6 +14,24 @@ services:
       --maxmemory-policy volatile-ttl
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: navi-ai-public-kb-postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: navi_kb
+      POSTGRES_PASSWORD: navi_local_dev_only_password
+      POSTGRES_DB: navi_public_kb
+    volumes:
+      - ./db/migrations/001_public_knowledge_and_budget.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U navi_kb -d navi_public_kb"]
       interval: 5s
       timeout: 3s
       retries: 5
