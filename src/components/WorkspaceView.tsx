@@ -649,7 +649,7 @@ export function WorkspaceView() {
                         ) : (
                           <button
                             type="button"
-                            className="source-link-btn"
+                            className="meaning-toggle-btn"
                             onClick={() => setShowEnglishQuestionMeaning(true)}
                           >
                             Show English meaning

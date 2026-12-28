@@ -306,6 +306,16 @@ dialog::backdrop {
   min-width: 0;
 }
 
+@media (min-width: 960px) {
+  .voice-column {
+    align-self: start;
+    position: sticky;
+    top: 0;
+    min-block-size: calc(100vh - var(--header-h));
+    min-block-size: calc(100dvh - var(--header-h));
+  }
+}
+
 .paper-column {
   background: var(--paper);
   color: var(--ink);
@@ -771,7 +781,8 @@ dialog::backdrop {
   max-width: 52ch;
 }
 
-.source-link-btn {
+.source-link-btn,
+.meaning-toggle-btn {
   appearance: none;
   background: transparent;
   border: none;
@@ -1011,7 +1022,8 @@ dialog::backdrop {
   .next-step-band p {
     color: var(--paper-muted);
   }
-  .next-step-band .source-link-btn {
+  .next-step-band .source-link-btn,
+  .next-step-band .meaning-toggle-btn {
     color: var(--paper);
   }
   .case-page-grid {

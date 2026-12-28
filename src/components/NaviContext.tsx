@@ -324,6 +324,14 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       });
       if (res.ok) {
         const data = await res.json();
+        if (data.active === false) {
+          stopPlaybackImmediately();
+          canonicalRevisionRef.current = 0;
+          setHasActiveSession(false);
+          setCsrfToken(null);
+          setProjection(null);
+          return;
+        }
         canonicalRevisionRef.current = 0; // allow fresh authoritative load
         applyServerPayload(data, false);
       } else if (res.status === 401) {

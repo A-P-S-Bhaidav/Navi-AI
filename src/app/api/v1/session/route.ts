@@ -177,6 +177,25 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const startMs = performance.now();
+  try {
+    const cfg = getServerConfig();
+    if (!readSessionTokenFromRequest(req, cfg)) {
+      const requestId = createRequestId();
+      return NextResponse.json(
+        { active: false },
+        {
+          status: 200,
+          headers: {
+            'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+            'X-Request-Id': requestId,
+          },
+        },
+      );
+    }
+  } catch {
+    // Fall through to guardAuthenticatedRoute for canonical 503 error response
+  }
+
   const guarded = await guardAuthenticatedRoute(req, {
     mutating: false,
     rateLimitOp: 'action_or_source',

@@ -98,9 +98,9 @@ export function GlobalDialogs() {
       {/* 1. First-use Consent & Audio Processing Disclosure */}
       <dialog ref={consentRef} className="app-dialog" aria-labelledby={consentTitleId}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <h1 id={consentTitleId} style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>
+          <h2 id={consentTitleId} style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>
             {isHi ? 'बोलना शुरू करने से पहले गोपनीयता सूचना' : 'Before you speak: privacy & limits'}
-          </h1>
+          </h2>
           <p style={{ fontSize: '0.95rem', lineHeight: 1.55 }}>
             {isHi
               ? 'नवी एआई (Navi AI) केवल आवेदन की तैयारी सूची और कार्यालय से पूछने वाले सवाल तैयार करने में मदद करता है। यह कोई सरकारी निर्णय या ऑनलाइन आवेदन जमा नहीं करता।'
@@ -149,9 +149,9 @@ export function GlobalDialogs() {
       <dialog ref={privacyRef} className="app-dialog" aria-labelledby={privacyTitleId}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
-            <h1 id={privacyTitleId} style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>
+            <h2 id={privacyTitleId} style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>
               {isHi ? 'गोपनीयता और स्पीच सेटिंग्स' : 'Privacy & speech settings'}
-            </h1>
+            </h2>
             <button
               type="button"
               className="btn-ghost"
@@ -248,9 +248,9 @@ export function GlobalDialogs() {
       {/* 3. Start Over / Clear Case Confirmation Dialog */}
       <dialog ref={clearRef} className="app-dialog" aria-labelledby={clearTitleId}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <h1 id={clearTitleId} style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>
+          <h2 id={clearTitleId} style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>
             {isHi ? 'क्या इस केस की सारी जानकारी हटाएँ?' : 'Clear this case?'}
-          </h1>
+          </h2>
           <p style={{ fontSize: '0.95rem', lineHeight: 1.55 }}>
             {isHi
               ? 'यह माइक्रोफ़ोन, ऑडियो और सर्वर सत्र की सारी जानकारी तुरंत मिटा देगा। पहले से डाउनलोड की गई PDF या ऑडियो फ़ाइल आपके फ़ोन पर ही रहेगी।'
@@ -282,9 +282,9 @@ export function GlobalDialogs() {
       <dialog ref={audioRef} className="app-dialog" aria-labelledby={audioTitleId}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h1 id={audioTitleId} style={{ fontSize: '1.325rem', lineHeight: 1.3 }}>
+            <h2 id={audioTitleId} style={{ fontSize: '1.325rem', lineHeight: 1.3 }}>
               {isHi ? 'अगले कदम का ऑडियो सेव करें' : 'Save spoken reminder'}
-            </h1>
+            </h2>
             <button
               type="button"
               className="btn-ghost"
@@ -373,13 +373,13 @@ export function GlobalDialogs() {
                 <div className="overline">
                   {activeSourceModal.citation.packId} · {activeSourceModal.citation.version}
                 </div>
-                <h1 id={sourceTitleId} style={{ fontSize: '1.35rem', lineHeight: 1.3, marginTop: '0.25rem' }}>
+                <h2 id={sourceTitleId} style={{ fontSize: '1.35rem', lineHeight: 1.3, marginTop: '0.25rem' }}>
                   {activeSourceModal.conflict
                     ? isHi
                       ? activeSourceModal.conflict.titleHi
                       : activeSourceModal.conflict.titleEn
                     : `${activeSourceModal.citation.passageId} — ${activeSourceModal.citation.documentTitle}`}
-                </h1>
+                </h2>
               </div>
               <button
                 type="button"
