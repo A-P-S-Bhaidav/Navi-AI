@@ -22,6 +22,7 @@ import {
   type StoredSessionRecord,
 } from '@/server/store';
 import { getActiveProviderBudgetService } from '@/server/budget';
+import { purgeSessionDocumentManager } from '@/app/api/v1/documents/route';
 import {
   buildClientSessionPayload,
   createRequestId,
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest) {
     if (oldToken) {
       const oldHash = hashSessionToken(oldToken, config.sessionSecret);
       await store.deleteSession(oldHash);
+      purgeSessionDocumentManager(oldHash);
       await getActiveProviderBudgetService(config).unlinkCase(oldHash);
     }
 
@@ -265,6 +267,7 @@ export async function DELETE(req: NextRequest) {
         });
       }
       await store.deleteSession(sessionHash);
+      purgeSessionDocumentManager(sessionHash);
       await getActiveProviderBudgetService(config).unlinkCase(sessionHash);
     } catch (err) {
       if (err instanceof StoreUnavailableError) {

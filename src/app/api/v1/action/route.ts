@@ -13,6 +13,7 @@ import {
   returnToParentTask,
 } from '@/domain/multiTaskEngine';
 import { getActiveProviderBudgetService } from '@/server/budget';
+import { purgeSessionDocumentManager } from '@/app/api/v1/documents/route';
 import { resolveCitation } from '@/services/sourceResolver';
 import {
   buildClientSessionPayload,
@@ -179,6 +180,7 @@ export async function POST(req: NextRequest) {
   // Handle full clear confirmation cleanly
   if (body.action === 'clear_confirm') {
     await ctx.store.deleteSession(ctx.sessionHash);
+    purgeSessionDocumentManager(ctx.sessionHash);
     await getActiveProviderBudgetService(ctx.config).unlinkCase(ctx.sessionHash);
     const res = NextResponse.json(
       { cleared: true, serverDeleted: true },
