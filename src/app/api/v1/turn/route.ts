@@ -1,6 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { applyExtractedTurn, projectCaseState } from '@/domain/engine';
+import {
+  createMultiTaskContainer,
+  processUniversalServiceTurn,
+} from '@/domain/multiTaskEngine';
+import { screenAndRedactTranscript } from '@/domain/redaction';
+import { HybridKnowledgeRetriever } from '@/knowledge/hybridRetriever';
 import { inspectAndValidateAudioBuffer } from '@/providers/wav';
 import {
   extractStructuredTurn,
@@ -302,6 +308,107 @@ export async function POST(req: NextRequest) {
       speechAlternativesYears = sttRes.speechAlternativesYears;
       multiSpeakerConflict = sttRes.multiSpeakerConflict;
       turnCostInr += sttRes.estimatedCostInr;
+    }
+
+    // Multi-service general/simulation routing (Passport, PAN, River Library, or 4th+ packs)
+    const activeUnivTask = ctx.session.multiTask
+      ? ctx.session.multiTask.tasks[ctx.session.multiTask.activeTaskId]
+      : undefined;
+    const detectedMultiService =
+      ctx.capabilities.allowMultiService && ctx.registry && !fixtureClipId
+        ? ctx.registry.detectServiceFromUtterance(rawTranscript)
+        : null;
+
+    const shouldUseUniversalMultiService =
+      ctx.capabilities.allowMultiService &&
+      ctx.registry &&
+      !fixtureClipId &&
+      ((activeUnivTask?.serviceKey &&
+        activeUnivTask.serviceKey.serviceId !== 'delhi-wcd-widow-new') ||
+        (detectedMultiService &&
+          detectedMultiService.serviceKey.serviceId !== 'delhi-wcd-widow-new'));
+
+    if (shouldUseUniversalMultiService && ctx.registry) {
+      const retriever = new HybridKnowledgeRetriever({
+        allowSyntheticMock: ctx.capabilities.allowSyntheticFictionalPacks,
+      });
+      for (const m of ctx.registry.listAvailableServices()) {
+        retriever.indexLoadedServiceModule(m);
+      }
+
+      const baseContainer =
+        ctx.session.multiTask ?? createMultiTaskContainer(ctx.session.state.locale);
+      const updatedContainer = processUniversalServiceTurn({
+        container: baseContainer,
+        registry: ctx.registry,
+        retriever,
+        rawUtterance: rawTranscript,
+      });
+
+      const nowActiveTask = updatedContainer.tasks[updatedContainer.activeTaskId]!;
+      const resolvedMod = nowActiveTask.serviceKey
+        ? ctx.registry.resolve({ serviceId: nowActiveTask.serviceKey.serviceId }) ?? ctx.packModule
+        : ctx.packModule;
+
+      const redacted = screenAndRedactTranscript(rawTranscript);
+      const nextRev = ctx.session.state.revision + 1;
+      const updatedState = {
+        ...ctx.session.state,
+        packId: resolvedMod.pack.id,
+        packVersion: resolvedMod.pack.version,
+        packChecksum: resolvedMod.checksum,
+        mode: resolvedMod.pack.mode,
+        revision: nextRev,
+        responseId: nowActiveTask.responseId,
+        lastMaskedUtterance: redacted.sanitizedText,
+      };
+
+      const updatedRecord: StoredSessionRecord = {
+        ...ctx.session,
+        state: updatedState,
+        multiTask: updatedContainer,
+        usage: {
+          cumulativeAudioSeconds: ctx.session.usage.cumulativeAudioSeconds + audioDurationSec,
+          cumulativeTtsChars: ctx.session.usage.cumulativeTtsChars,
+          cumulativeModelTokens: ctx.session.usage.cumulativeModelTokens,
+          estimatedSpendInr: ctx.session.usage.estimatedSpendInr + turnCostInr,
+        },
+      };
+
+      const proj = registerPermittedResponse(updatedRecord, resolvedMod, ctx.config);
+      await ctx.store.saveSessionCAS(ctx.sessionHash, baseRevision, updatedRecord);
+      if (turnCostInr > 0) {
+        await ctx.store.recordDailySpend(turnCostInr);
+      }
+
+      const responseObj = buildClientSessionPayload(
+        updatedRecord,
+        resolvedMod,
+        ctx.config,
+        ctx.csrfToken,
+        {
+          sanitizedTranscript: redacted.sanitizedText,
+          spokenText:
+            proj.locale === 'hi' ? proj.conciseSpokenReplyHi : proj.conciseSpokenReplyEn,
+          sourceIds: proj.activeSourceIds,
+        },
+      );
+      const responseJson = JSON.stringify(responseObj);
+      await ctx.store.setIdempotency(ctx.sessionHash, clientRequestId, {
+        fingerprint,
+        statusCode: 200,
+        responseJson,
+        createdAtMs: Date.now(),
+      });
+
+      return new NextResponse(responseJson, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+          'X-Request-Id': ctx.requestId,
+        },
+      });
     }
 
     const prevProj = projectCaseState(

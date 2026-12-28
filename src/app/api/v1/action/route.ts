@@ -3,8 +3,16 @@ import { z } from 'zod';
 import {
   applyExtractedTurn,
   commitPendingProposal,
+  createInitialCaseState,
   dismissPendingProposal,
 } from '@/domain/engine';
+import {
+  confirmUniversalTaskPending,
+  createMultiTaskContainer,
+  grantCrossTaskEvidenceConsent,
+  returnToParentTask,
+} from '@/domain/multiTaskEngine';
+import { getActiveProviderBudgetService } from '@/server/budget';
 import { resolveCitation } from '@/services/sourceResolver';
 import {
   buildClientSessionPayload,
@@ -93,6 +101,32 @@ const ActionBodySchema = z.discriminatedUnion('action', [
       baseRevision: z.number().int().nonnegative(),
     })
     .strict(),
+  z
+    .object({
+      action: z.literal('keep_working'),
+      baseRevision: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('switch_service'),
+      serviceId: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+      baseRevision: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('return_parent_task'),
+      baseRevision: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('consent_cross_task_reuse'),
+      itemIds: z.array(z.string().min(1)).min(1),
+      baseRevision: z.number().int().nonnegative(),
+    })
+    .strict(),
 ]);
 
 export async function POST(req: NextRequest) {
@@ -145,6 +179,7 @@ export async function POST(req: NextRequest) {
   // Handle full clear confirmation cleanly
   if (body.action === 'clear_confirm') {
     await ctx.store.deleteSession(ctx.sessionHash);
+    await getActiveProviderBudgetService(ctx.config).unlinkCase(ctx.sessionHash);
     const res = NextResponse.json(
       { cleared: true, serverDeleted: true },
       {
@@ -157,6 +192,26 @@ export async function POST(req: NextRequest) {
     );
     expireSessionCookie(res, ctx.config);
     return res;
+  }
+
+  // L04 & L09: Deliberate "Keep working" extends idle deadline up to absolute ceiling without speech synthesis
+  if (body.action === 'keep_working') {
+    const refreshed = await ctx.store.touchDeliberateActivity(ctx.sessionHash);
+    if (!refreshed) {
+      return jsonError(401, 'SESSION_EXPIRED', 'Session is no longer active.', ctx.requestId, {
+        retryable: false,
+      });
+    }
+    return NextResponse.json(
+      buildClientSessionPayload(refreshed, ctx.packModule, ctx.config, ctx.csrfToken),
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+          'X-Request-Id': ctx.requestId,
+        },
+      },
+    );
   }
 
   // Source inspection preserves exact pending question and revision without mutating facts (Test 23)
@@ -182,9 +237,131 @@ export async function POST(req: NextRequest) {
   }
 
   let nextState = structuredClone(ctx.session.state);
+  let nextMultiTask = ctx.session.multiTask ? structuredClone(ctx.session.multiTask) : undefined;
+  let effectivePackModule = ctx.packModule;
 
   switch (body.action) {
+    case 'switch_service': {
+      if (!ctx.capabilities.allowMultiService || !ctx.registry) {
+        return jsonError(
+          403,
+          'MULTI_SERVICE_FORBIDDEN',
+          'Service switching is disabled in competition policy mode.',
+          ctx.requestId,
+          { retryable: false },
+        );
+      }
+      const targetMod = ctx.registry.resolve({ serviceId: body.serviceId });
+      if (!targetMod) {
+        return jsonError(404, 'SERVICE_NOT_FOUND', 'Requested service pack is not available.', ctx.requestId, {
+          retryable: false,
+        });
+      }
+      effectivePackModule = targetMod;
+      if (targetMod.pack.id === 'delhi-wcd-widow-new') {
+        const freshDelhi = createInitialCaseState(targetMod, nextState.locale);
+        freshDelhi.revision = nextState.revision + 1;
+        freshDelhi.responseId = `resp_r${freshDelhi.revision}_${Date.now().toString(36)}`;
+        nextState = freshDelhi;
+        nextMultiTask = undefined;
+      } else {
+        const container = nextMultiTask ?? createMultiTaskContainer(nextState.locale);
+        const taskId = `task_${Object.keys(container.tasks).length + 1}`;
+        const freshTask = createMultiTaskContainer(nextState.locale).tasks.task_1!;
+        freshTask.taskId = taskId;
+        freshTask.serviceKey = ctx.registry.toServiceKey(targetMod);
+        freshTask.intent = 'checklist_preparation';
+        freshTask.caseRevision = 1;
+        freshTask.headlineEn = `${targetMod.serviceTitleEn} · ${targetMod.metadata.variantLabelEn}`;
+        freshTask.headlineHi = `${targetMod.serviceTitleHi} · ${targetMod.metadata.variantLabelHi}`;
+        freshTask.spokenReplyEn = `Tell me which documents you already have for ${targetMod.serviceTitleEn}, or ask a specific question.`;
+        freshTask.spokenReplyHi = `${targetMod.serviceTitleHi} के लिए आपके पास कौन से कागज़ हैं, बताएँ या कोई सवाल पूछें।`;
+        freshTask.conciseReplyEn = freshTask.spokenReplyEn;
+        freshTask.conciseReplyHi = freshTask.spokenReplyHi;
+        container.tasks[taskId] = freshTask;
+        container.activeTaskId = taskId;
+        nextMultiTask = container;
+        nextState.packId = targetMod.pack.id;
+        nextState.packVersion = targetMod.pack.version;
+        nextState.packChecksum = targetMod.checksum;
+        nextState.mode = targetMod.pack.mode;
+        nextState.revision += 1;
+        nextState.responseId = `resp_r${nextState.revision}_${Date.now().toString(36)}`;
+      }
+      break;
+    }
+
+    case 'return_parent_task': {
+      if (!nextMultiTask || !ctx.registry) {
+        return jsonError(400, 'NO_PARENT_TASK', 'No parent task is active.', ctx.requestId, {
+          retryable: false,
+        });
+      }
+      nextMultiTask = returnToParentTask(nextMultiTask);
+      const parentTask = nextMultiTask.tasks[nextMultiTask.activeTaskId];
+      if (parentTask?.serviceKey) {
+        const parentMod = ctx.registry.resolve({ serviceId: parentTask.serviceKey.serviceId });
+        if (parentMod) {
+          effectivePackModule = parentMod;
+          nextState.packId = parentMod.pack.id;
+          nextState.packVersion = parentMod.pack.version;
+          nextState.packChecksum = parentMod.checksum;
+          nextState.mode = parentMod.pack.mode;
+        }
+      }
+      nextState.revision += 1;
+      nextState.responseId = `resp_r${nextState.revision}_${Date.now().toString(36)}`;
+      break;
+    }
+
+    case 'consent_cross_task_reuse': {
+      if (!nextMultiTask || !ctx.registry) {
+        return jsonError(400, 'NO_ACTIVE_MULTITASK', 'No cross-task items pending.', ctx.requestId, {
+          retryable: false,
+        });
+      }
+      nextMultiTask = grantCrossTaskEvidenceConsent({
+        container: nextMultiTask,
+        registry: ctx.registry,
+        itemIds: body.itemIds,
+      });
+      nextState.revision += 1;
+      nextState.responseId = `resp_r${nextState.revision}_${Date.now().toString(36)}`;
+      break;
+    }
+
     case 'confirm': {
+      const activeUniv = nextMultiTask?.tasks[nextMultiTask.activeTaskId];
+      if (nextMultiTask && ctx.registry && activeUniv?.pending?.id === body.pendingId) {
+        const res = confirmUniversalTaskPending({
+          container: nextMultiTask,
+          registry: ctx.registry,
+          pendingId: body.pendingId,
+          actionId: ctx.requestId,
+          expectedBaseRevision: activeUniv.caseRevision,
+        });
+        if (!res.ok) {
+          return jsonError(409, 'PENDING_MISMATCH', 'That confirmation is no longer pending.', ctx.requestId, {
+            retryable: false,
+          });
+        }
+        nextMultiTask = res.container;
+        const newActive = nextMultiTask.tasks[nextMultiTask.activeTaskId];
+        if (newActive?.serviceKey) {
+          const newMod = ctx.registry.resolve({ serviceId: newActive.serviceKey.serviceId });
+          if (newMod) {
+            effectivePackModule = newMod;
+            nextState.packId = newMod.pack.id;
+            nextState.packVersion = newMod.pack.version;
+            nextState.packChecksum = newMod.checksum;
+            nextState.mode = newMod.pack.mode;
+          }
+        }
+        nextState.revision += 1;
+        nextState.responseId = `resp_r${nextState.revision}_${Date.now().toString(36)}`;
+        break;
+      }
+
       if (!nextState.pending || nextState.pending.id !== body.pendingId) {
         return jsonError(
           409,
@@ -196,6 +373,7 @@ export async function POST(req: NextRequest) {
       }
       if (nextState.pending.kind === 'clear_session') {
         await ctx.store.deleteSession(ctx.sessionHash);
+        await getActiveProviderBudgetService(ctx.config).unlinkCase(ctx.sessionHash);
         const res = NextResponse.json(
           { cleared: true, serverDeleted: true },
           {
@@ -219,6 +397,14 @@ export async function POST(req: NextRequest) {
     }
 
     case 'deny': {
+      const activeUniv = nextMultiTask?.tasks[nextMultiTask.activeTaskId];
+      if (nextMultiTask && activeUniv?.pending?.id === body.pendingId) {
+        activeUniv.pending = null;
+        activeUniv.caseRevision += 1;
+        nextState.revision += 1;
+        nextState.responseId = `resp_r${nextState.revision}_${Date.now().toString(36)}`;
+        break;
+      }
       if (!nextState.pending || nextState.pending.id !== body.pendingId) {
         return jsonError(
           409,
@@ -313,8 +499,9 @@ export async function POST(req: NextRequest) {
   const updatedRecord: StoredSessionRecord = {
     ...ctx.session,
     state: nextState,
+    multiTask: nextMultiTask,
   };
-  registerPermittedResponse(updatedRecord, ctx.packModule, ctx.config);
+  registerPermittedResponse(updatedRecord, effectivePackModule, ctx.config);
 
   try {
     await ctx.store.saveSessionCAS(ctx.sessionHash, body.baseRevision, updatedRecord);
@@ -345,7 +532,7 @@ export async function POST(req: NextRequest) {
   });
 
   return NextResponse.json(
-    buildClientSessionPayload(updatedRecord, ctx.packModule, ctx.config, ctx.csrfToken),
+    buildClientSessionPayload(updatedRecord, effectivePackModule, ctx.config, ctx.csrfToken),
     {
       status: 200,
       headers: {

@@ -215,12 +215,16 @@ export class ServiceRegistry {
    * Declarative keyword + variant detector across all registered packs.
    * Zero hardcoded service branches — adding a 4th or 5th pack with detectionKeywords works automatically!
    */
-  public detectServiceFromUtterance(sanitizedText: string): DetectedServiceMatch | null {
+  public detectServiceFromUtterance(
+    sanitizedText: string,
+    excludeServiceId?: string,
+  ): DetectedServiceMatch | null {
     const lower = sanitizedText.toLowerCase();
     let bestMod: LoadedServiceModule | null = null;
     let bestScore = 0;
 
     for (const mod of this.listAvailableServices()) {
+      if (excludeServiceId && mod.pack.id === excludeServiceId) continue;
       let score = 0;
       for (const kw of mod.metadata.detectionKeywords) {
         const kwLower = kw.toLowerCase();

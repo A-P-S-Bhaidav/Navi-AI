@@ -1,6 +1,11 @@
 import { existsSync, mkdirSync, openSync, closeSync, unlinkSync, readFileSync, writeFileSync, renameSync, constants as fsConstants } from 'node:fs';
 import path from 'node:path';
-import { MICRO_INR_PER_INR, type SarvamBudgetConfig } from './config';
+import {
+  getServerConfig,
+  MICRO_INR_PER_INR,
+  type SarvamBudgetConfig,
+  type ServerConfig,
+} from './config';
 
 export type BudgetVendor = 'sarvam' | 'gemini' | 'openai';
 
@@ -898,6 +903,10 @@ export class AtomicProviderBudgetService {
     });
   }
 
+  public async unlinkCase(caseBudgetHandle: string): Promise<void> {
+    await this.unlinkExpiredCase(caseBudgetHandle);
+  }
+
   public async getCaseSpendMicroInr(caseBudgetHandle: string): Promise<number> {
     return this.driver.runExclusive((state) => {
       let total = 0;
@@ -1040,4 +1049,43 @@ export class AtomicProviderBudgetService {
       };
     });
   }
+}
+
+export function buildBudgetGateOptionsFromConfig(
+  config: ServerConfig,
+  clock?: () => number,
+): ProviderBudgetGateOptions {
+  return {
+    sarvamBudget: config.sarvamBudget,
+    aggregateDailyCapMicroInr: Math.round(config.limits.dailySpendCapInr * MICRO_INR_PER_INR),
+    killSwitchActive: config.gates.paidProviderKillSwitch,
+    enablePaidSarvam: config.gates.enablePaidSarvam,
+    enableRemoteDocumentAi: config.gates.enableRemoteDocumentAi,
+    clock,
+  };
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __NAVI_AI_PROVIDER_BUDGET__: AtomicProviderBudgetService | undefined;
+}
+
+export function getActiveProviderBudgetService(
+  overrideConfig?: ServerConfig,
+): AtomicProviderBudgetService {
+  const cfg = overrideConfig ?? getServerConfig();
+  if (!globalThis.__NAVI_AI_PROVIDER_BUDGET__) {
+    globalThis.__NAVI_AI_PROVIDER_BUDGET__ = new AtomicProviderBudgetService(
+      buildBudgetGateOptionsFromConfig(cfg),
+    );
+  } else {
+    globalThis.__NAVI_AI_PROVIDER_BUDGET__.updateOptions(buildBudgetGateOptionsFromConfig(cfg));
+  }
+  return globalThis.__NAVI_AI_PROVIDER_BUDGET__;
+}
+
+export function resetProviderBudgetServiceForTests(
+  custom?: AtomicProviderBudgetService,
+): void {
+  globalThis.__NAVI_AI_PROVIDER_BUDGET__ = custom;
 }

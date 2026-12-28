@@ -21,6 +21,7 @@ import {
   StoreUnavailableError,
   type StoredSessionRecord,
 } from '@/server/store';
+import { getActiveProviderBudgetService } from '@/server/budget';
 import {
   buildClientSessionPayload,
   createRequestId,
@@ -116,6 +117,7 @@ export async function POST(req: NextRequest) {
     if (oldToken) {
       const oldHash = hashSessionToken(oldToken, config.sessionSecret);
       await store.deleteSession(oldHash);
+      await getActiveProviderBudgetService(config).unlinkCase(oldHash);
     }
 
     const token = generateOpaqueSessionToken();
@@ -263,6 +265,7 @@ export async function DELETE(req: NextRequest) {
         });
       }
       await store.deleteSession(sessionHash);
+      await getActiveProviderBudgetService(config).unlinkCase(sessionHash);
     } catch (err) {
       if (err instanceof StoreUnavailableError) {
         const failRes = jsonError(

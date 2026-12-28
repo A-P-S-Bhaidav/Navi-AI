@@ -16,6 +16,7 @@ export interface StoredSessionRecord {
   absoluteExpiresAtMs: number;
   consentAcceptedAtMs: number;
   state: CaseState;
+  multiTask?: import('@/domain/multiTaskEngine').MultiTaskSessionContainer;
   permittedResponses: Record<
     string,
     {
@@ -28,6 +29,42 @@ export interface StoredSessionRecord {
     }
   >;
   usage: SessionUsageBudget;
+}
+
+export interface SessionLifecycleStatus {
+  nowMs: number;
+  idleExpiresAtMs: number;
+  absoluteExpiresAtMs: number;
+  effectiveExpiresAtMs: number;
+  idleWarningAtMs: number;
+  isIdleWarningActive: boolean;
+  isExpired: boolean;
+  remainingSeconds: number;
+}
+
+export function computeSessionLifecycleStatus(
+  record: Pick<StoredSessionRecord, 'lastActiveAtMs' | 'absoluteExpiresAtMs'>,
+  idleTtlMs: number,
+  nowMs = Date.now(),
+  warningLeadMs = 60_000,
+): SessionLifecycleStatus {
+  const idleExpiresAtMs = Math.min(record.absoluteExpiresAtMs, record.lastActiveAtMs + idleTtlMs);
+  const effectiveExpiresAtMs = idleExpiresAtMs;
+  const idleWarningAtMs = Math.max(record.lastActiveAtMs, effectiveExpiresAtMs - warningLeadMs);
+  const isExpired = nowMs >= effectiveExpiresAtMs;
+  const isIdleWarningActive = !isExpired && nowMs >= idleWarningAtMs;
+  const remainingSeconds = isExpired ? 0 : Math.ceil((effectiveExpiresAtMs - nowMs) / 1000);
+
+  return {
+    nowMs,
+    idleExpiresAtMs,
+    absoluteExpiresAtMs: record.absoluteExpiresAtMs,
+    effectiveExpiresAtMs,
+    idleWarningAtMs,
+    isIdleWarningActive,
+    isExpired,
+    remainingSeconds,
+  };
 }
 
 export interface IdempotencyRecord {
@@ -78,10 +115,12 @@ export interface SessionStore {
   ping(): Promise<boolean>;
   createSession(record: StoredSessionRecord): Promise<void>;
   getSession(sessionHash: string, touchIdle?: boolean): Promise<StoredSessionRecord | null>;
+  touchDeliberateActivity(sessionHash: string): Promise<StoredSessionRecord | null>;
   saveSessionCAS(
     sessionHash: string,
     expectedRevision: number,
     updated: StoredSessionRecord,
+    options?: { extendIdle?: boolean },
   ): Promise<void>;
   deleteSession(sessionHash: string): Promise<void>;
   isRevoked(sessionHash: string): Promise<boolean>;
@@ -158,6 +197,7 @@ export class MemorySessionStore implements SessionStore {
   public readonly mode = 'memory' as const;
   private readonly maxSessions = 500;
   private readonly idleTtlMs: number;
+  private readonly clock: () => number;
   private readonly sessions = new Map<string, StoredSessionRecord>();
   private readonly revoked = new Map<string, number>(); // sessionHash -> expiresAtMs
   private readonly locks = new Map<string, { token: string; expiresAtMs: number }>();
@@ -167,8 +207,9 @@ export class MemorySessionStore implements SessionStore {
   private dailySpend = { dayKey: '', totalInr: 0 };
   private simulatedOutage = false;
 
-  constructor(config: ServerConfig) {
+  constructor(config: ServerConfig, clock: () => number = () => Date.now()) {
     this.idleTtlMs = config.sessionIdleTtlSeconds * 1000;
+    this.clock = clock;
   }
 
   public setSimulatedOutageForTests(offline: boolean): void {
@@ -182,7 +223,7 @@ export class MemorySessionStore implements SessionStore {
   }
 
   private pruneNow(): void {
-    const now = Date.now();
+    const now = this.clock();
     for (const [k, s] of this.sessions) {
       if (now >= s.absoluteExpiresAtMs || now - s.lastActiveAtMs >= this.idleTtlMs) {
         this.sessions.delete(k);
@@ -234,21 +275,26 @@ export class MemorySessionStore implements SessionStore {
     }
     const existing = this.sessions.get(sessionHash);
     if (!existing) return null;
-    const now = Date.now();
+    const now = this.clock();
     if (now >= existing.absoluteExpiresAtMs || now - existing.lastActiveAtMs >= this.idleTtlMs) {
       this.sessions.delete(sessionHash);
       return null;
     }
     if (touchIdle) {
-      existing.lastActiveAtMs = now;
+      existing.lastActiveAtMs = Math.min(now, existing.absoluteExpiresAtMs);
     }
     return structuredClone(existing);
+  }
+
+  async touchDeliberateActivity(sessionHash: string): Promise<StoredSessionRecord | null> {
+    return this.getSession(sessionHash, true);
   }
 
   async saveSessionCAS(
     sessionHash: string,
     expectedRevision: number,
     updated: StoredSessionRecord,
+    options?: { extendIdle?: boolean },
   ): Promise<void> {
     this.assertHealthy();
     this.pruneNow();
@@ -259,12 +305,19 @@ export class MemorySessionStore implements SessionStore {
     if (!current) {
       throw new SessionRevokedOrExpiredError('Session expired during processing.');
     }
+    const now = this.clock();
+    if (now >= current.absoluteExpiresAtMs || now - current.lastActiveAtMs >= this.idleTtlMs) {
+      this.sessions.delete(sessionHash);
+      throw new SessionRevokedOrExpiredError('Session expired at boundary.');
+    }
     if (current.state.revision !== expectedRevision) {
       throw new RevisionConflictError(current.state.revision);
     }
-    const now = Date.now();
     const copy = structuredClone(updated);
-    copy.lastActiveAtMs = Math.min(now, copy.absoluteExpiresAtMs);
+    const shouldExtendIdle = options?.extendIdle ?? true;
+    copy.lastActiveAtMs = shouldExtendIdle
+      ? Math.min(now, copy.absoluteExpiresAtMs)
+      : current.lastActiveAtMs;
 
     // Bound stored permittedResponses to latest 6 revisions
     const respKeys = Object.keys(copy.permittedResponses);
@@ -293,7 +346,7 @@ export class MemorySessionStore implements SessionStore {
         this.idempotency.delete(key);
       }
     }
-    this.revoked.set(sessionHash, Date.now() + 3_600_000);
+    this.revoked.set(sessionHash, this.clock() + 3_600_000);
   }
 
   async acquireTurnLock(sessionHash: string, ttlMs = 14000): Promise<string | null> {
@@ -564,16 +617,28 @@ export class RedisSessionStore implements SessionStore {
     }
   }
 
+  async touchDeliberateActivity(sessionHash: string): Promise<StoredSessionRecord | null> {
+    return this.getSession(sessionHash, true);
+  }
+
   async saveSessionCAS(
     sessionHash: string,
     expectedRevision: number,
     updated: StoredSessionRecord,
+    options?: { extendIdle?: boolean },
   ): Promise<void> {
     await this.ensureConnected();
     const now = Date.now();
     const copy = structuredClone(updated);
-    copy.lastActiveAtMs = now;
-    const ttlMs = Math.min(this.idleTtlMs, Math.max(1000, copy.absoluteExpiresAtMs - now));
+    const shouldExtendIdle = options?.extendIdle ?? true;
+    if (shouldExtendIdle) {
+      copy.lastActiveAtMs = Math.min(now, copy.absoluteExpiresAtMs);
+    }
+    const effectiveIdleRemaining = Math.max(1, copy.lastActiveAtMs + this.idleTtlMs - now);
+    const ttlMs = Math.min(
+      effectiveIdleRemaining,
+      Math.max(1, copy.absoluteExpiresAtMs - now),
+    );
 
     let res: number;
     try {
