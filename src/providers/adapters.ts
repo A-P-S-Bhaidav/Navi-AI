@@ -179,7 +179,31 @@ document age, document count, negation and self-correction. Preserve uncertainty
 Never infer a personal attribute. Never decide eligibility, choose a route, invent a
 rule or tell the user what to do. Use only allowed field names and enum values.
 Return strict JSON with intent, candidates, evidence spans and ambiguities.
-If something is unclear, emit an ambiguity. Do not fill a blank from general knowledge.`;
+If something is unclear, emit an ambiguity. Do not fill a blank from general knowledge.
+
+Exact JSON output schema:
+{
+  "intent": "begin"|"answer"|"correct"|"confirm"|"deny"|"undo"|"repeat"|"source"|"language"|"stop"|"help"|"refuse_request"|"clear"|"out_of_scope"|"teach_back",
+  "requestedLocale"?: "hi"|"en",
+  "candidates": [
+    {
+      "field": "service_scope"|"residence_duration_months"|"residence_evidence"|"checklist_id"|"checklist_age"|"checklist_status"|"checklist_account"|"checklist_records"|"checklist_photo"|"checklist_declaration"|"volunteered_age_years"|"volunteered_income_inr"|"parallel_assistance",
+      "value": <number for residence_duration_months (e.g. 60 with operator "gt" if lifelong/more than 5 years), or object/string matching active service>,
+      "operator": "lt"|"eq"|"gt"|"approx"|"set",
+      "unit": "months"|"years"|"count"|"inr"|"boolean"|"enum"|null,
+      "polarity": "affirmative"|"negative",
+      "subject": "applicant"|"other_person"|"unclear",
+      "evidenceSpan": "<exact verbatim substring copied from sanitizedUtterance>"
+    }
+  ],
+  "ambiguities": [
+    {
+      "code": "DURATION_ALTERNATIVES"|"MISSING_UNIT_COUNT_ONLY"|"SINGLE_DOC_AGE_ONLY"|"APPROX_BOUNDARY"|"SEPARATED_INTERVALS"|"OVERLAPPING_INTERVALS"|"UNCLEAR_REFERENT"|"NOISY_UNASSIGNED_NUMBER"|"MULTI_SPEAKER_CONFLICT"|"CLIPPED_NEGATION"|"OTHER_PERSON_SUBJECT"|"UNLISTED_AGE_DOC"|"UNCLEAR_EVIDENCE",
+      "detail": "<short factual note>",
+      "optionsMonths"?: [<int>, <int>]
+    }
+  ]
+}`;
 
 const LlmCandidateSchema = z
   .object({
@@ -537,7 +561,7 @@ export async function extractStructuredTurn(
               ],
               generationConfig: {
                 temperature: 0,
-                maxOutputTokens: 512,
+                maxOutputTokens: 1024,
                 responseMimeType: 'application/json',
               },
             }),
@@ -557,10 +581,14 @@ export async function extractStructuredTurn(
           );
         }
         const json = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          }>;
           usageMetadata?: { totalTokenCount?: number };
         };
-        rawModelText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+        const parts = json.candidates?.[0]?.content?.parts ?? [];
+        const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];
+        rawModelText = answerPart?.text ?? '';
         tokensUsed = json.usageMetadata?.totalTokenCount ?? 250;
       } else {
         const res = await fetchWithTimeout(

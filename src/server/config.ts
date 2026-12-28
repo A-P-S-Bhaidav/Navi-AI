@@ -65,6 +65,19 @@ function intEnv(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
+function normalizeRedisUrl(raw: string): string {
+  let cleaned = raw.trim();
+  const cliMatch = cleaned.match(/-u\s+(rediss?:\/\/\S+)/i);
+  if (cliMatch?.[1]) {
+    cleaned = cliMatch[1];
+  }
+  // Upstash requires TLS (rediss://); auto-upgrade redis://*.upstash.io to rediss://
+  if (cleaned.startsWith('redis://') && cleaned.includes('.upstash.io')) {
+    cleaned = 'rediss://' + cleaned.slice('redis://'.length);
+  }
+  return cleaned;
+}
+
 function floatEnv(name: string, fallback: number): number {
   const raw = process.env[name];
   if (!raw) return fallback;
@@ -179,7 +192,7 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
     sessionSecret,
     sessionIdleTtlSeconds: intEnv('SESSION_IDLE_TTL_SECONDS', 1200),
     sessionAbsoluteTtlSeconds: intEnv('SESSION_ABSOLUTE_TTL_SECONDS', 3600),
-    redisUrl: (env.REDIS_URL ?? 'redis://127.0.0.1:6379').trim(),
+    redisUrl: normalizeRedisUrl(env.REDIS_URL ?? 'redis://127.0.0.1:6379'),
     trustedProxyHops: intEnv('TRUSTED_PROXY_HOPS', 0),
     sarvam: {
       apiKey: sarvamApiKey,
@@ -194,7 +207,7 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
     extractor: {
       vendor: extractorVendor,
       geminiApiKey,
-      geminiModel: (env.GEMINI_MODEL ?? 'gemini-2.5-flash').trim(),
+      geminiModel: (env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim(),
       openaiApiKey,
       openaiModel: (env.OPENAI_MODEL ?? 'gpt-4o-mini').trim(),
     },
