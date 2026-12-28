@@ -1009,10 +1009,16 @@ export function extractFromUtteranceDeterministic(
         continue;
       }
 
-      // Document count without duration unit ("Mere paas do bills hain", "Bijli ke sirf do bills hain" — S21, S17)
+      // Document count without duration unit ("Mere paas do bills hain", "Bijli ke sirf do bills hain", "do bijli ke bills" — S21, S17)
       const hasTimeUnitInDoc =
         /\b(years?|yrs?|saal|sal|varsh|months?|mahine|maah)\b|साल|वर्ष|महीने|माह/i.test(cl);
-      if (!hasTimeUnitInDoc && (/\b(do|teen|chaar|two|three|four|\d+)\s+bills?\b/i.test(cl) || /दो\s+बिल|तीन\s+बिल/.test(cl))) {
+      if (
+        !hasTimeUnitInDoc &&
+        (/\b(do|teen|chaar|two|three|four|\d+)\s+(?:(?:bijli|paani|electricity|water|utility)\s*(?:ke|ka)?\s*)?bills?\b/i.test(
+          cl,
+        ) ||
+          /(?:दो|तीन|चार)\s+(?:(?:बिजली|पानी)\s+के\s+)?बिल/.test(cl))
+      ) {
         const evType = detectEvidenceType(cl) ?? 'electricity';
         candidates.push({
           field: 'residence_evidence',

@@ -1,0 +1,129 @@
+{
+  "evaluationMode": "developer_fixture_dry_run",
+  "disclaimer": "Developer synthetic paired dry-run only. No human volunteer speakers were tested; held-out-plan.csv remains blank for independent 8-speaker / 40-case evaluation.",
+  "denominatorTotalCases": 9,
+  "pairedComparison": {
+    "candidateWins": 3,
+    "baselineWins": 1,
+    "bothCorrect": 5,
+    "bothWrong": 0
+  },
+  "metrics": {
+    "candidateExactSuccess": "8/9",
+    "baselineExactSuccess": "6/9",
+    "candidateStaleActionsAfterCorrection": "0/9",
+    "baselineStaleActionsAfterCorrection": "1/9",
+    "candidateRedundantDocumentDemands": "0/9",
+    "baselineRedundantDocumentDemands": "1/9",
+    "candidateUnauthorizedDecisions": "0/9",
+    "localEngineLatencyMs": {
+      "p50": 2.32,
+      "p95": 57.93
+    },
+    "illustrativeSpeechCostEstimateInr": {
+      "note": "Illustrative formula estimate only (0.75 input min * Rs 0.49 + output chars * Rs 2 / 1000), NOT measured live billing.",
+      "perCaseBeforeModelTokensAndTax": 0.76
+    }
+  },
+  "cases": [
+    {
+      "caseId": "EVAL_01_WORKED_CORRECTION",
+      "category": "noisy_or_correction",
+      "expectedAction": "REFER_PARTIAL",
+      "baselineExact": false,
+      "candidateExact": true,
+      "baselineStale": true,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": true,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_02_POSITIVE_RENT_ALTERNATIVE",
+      "category": "clean",
+      "expectedAction": "CHECK_LIST",
+      "baselineExact": true,
+      "candidateExact": true,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_03_EXACT_BOUNDARY_60M",
+      "category": "clean",
+      "expectedAction": "REFER_BOUNDARY",
+      "baselineExact": false,
+      "candidateExact": true,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_04_EQUAL_THRESHOLD_7_VS_8",
+      "category": "noisy_or_correction",
+      "expectedAction": "CHECK_LIST",
+      "baselineExact": true,
+      "candidateExact": true,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_05_MISSING_PHOTO_ROUTINE",
+      "category": "clean",
+      "expectedAction": "CHECK_LIST",
+      "baselineExact": true,
+      "candidateExact": true,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_06_COUNT_ONLY_BILLS_GUARD",
+      "category": "noisy_or_correction",
+      "expectedAction": "ASK_COVERAGE",
+      "baselineExact": false,
+      "candidateExact": true,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_07_AUTHORITY_REFUSAL_PRESERVATION",
+      "category": "noisy_or_correction",
+      "expectedAction": "REFER_PARTIAL",
+      "baselineExact": true,
+      "candidateExact": true,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_08_REVERSE_CORRECTION_TO_5YR",
+      "category": "noisy_or_correction",
+      "expectedAction": "CHECK_LIST",
+      "baselineExact": true,
+      "candidateExact": true,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    },
+    {
+      "caseId": "EVAL_09_UNQUANTIFIED_COLLOQUIAL_BIOGRAPHY",
+      "category": "noisy_or_correction",
+      "expectedAction": "CHECK_LIST",
+      "baselineExact": true,
+      "candidateExact": false,
+      "baselineStale": false,
+      "candidateStale": false,
+      "baselineRedundantBirthCert": false,
+      "candidateRedundantBirthCert": false
+    }
+  ]
+}

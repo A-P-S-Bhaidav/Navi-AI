@@ -578,7 +578,7 @@ function syncResidenceChecklistItem(snapshot: CaseFactsSnapshot, revision: numbe
   }
 
   if (!ev || ev.coverage === 'unknown') {
-    resItem.status = ev?.type ? 'clarify' : 'unchecked';
+    resItem.status = 'unchecked';
     resItem.sourceIds = ev?.type ? ['F2', 'F3'] : ['F2'];
     resItem.detailEn = ev?.type
       ? `${formatEvidenceTypeEn(ev.type)} mentioned, covered period not yet confirmed.`
@@ -1450,6 +1450,39 @@ export function applyExtractedTurn(
 
   const afterAct = evaluateResidenceAction(mod, next.snapshot, false).action;
   if (directlyCommittedFields.length > 0) {
+    const FIELD_LABEL_EN: Record<string, string> = {
+      id: 'Aadhaar card availability',
+      age: 'proof of age',
+      status: 'proof of husband’s death',
+      account: 'Delhi bank account status',
+      records: 'one-year bank passbook / statement',
+      photo: 'passport-size photo',
+      declaration: 'income self-declaration',
+      duration: 'residence duration (more than 5 years)',
+      evidence: 'reported residence papers',
+      age_boundary: '18-year age boundary question',
+      income_boundary: 'Rs. 1,00,000 income boundary question',
+    };
+    const FIELD_LABEL_HI: Record<string, string> = {
+      id: 'आधार कार्ड की उपलब्धता',
+      age: 'उम्र का प्रमाण',
+      status: 'पति की मृत्यु का प्रमाण',
+      account: 'दिल्ली बैंक खाता स्थिति',
+      records: 'एक साल का बैंक स्टेटमेंट / पासबुक',
+      photo: 'पासपोर्ट साइज फोटो',
+      declaration: 'आय की स्वघोषणा',
+      duration: 'निवास अवधि (5 साल से अधिक)',
+      evidence: 'बताए गए निवास दस्तावेज़',
+      age_boundary: '18 वर्ष आयु सीमा का प्रश्न',
+      income_boundary: '1,00,000 रुपये आय सीमा का प्रश्न',
+    };
+    const labelsEn = directlyCommittedFields.map((f) => FIELD_LABEL_EN[f] ?? f);
+    const labelsHi = directlyCommittedFields.map((f) => FIELD_LABEL_HI[f] ?? f);
+    const itemPassages = Array.from(
+      new Set(
+        directlyCommittedFields.flatMap((f) => next.snapshot.items[f]?.sourceIds ?? []),
+      ),
+    );
     const isAgeClass10 =
       directlyCommittedFields.includes('age') &&
       next.snapshot.items.age?.selectedOption === 'class10_certificate';
@@ -1463,15 +1496,19 @@ export function applyExtractedTurn(
       statusTag: 'active',
       whatChangedEn: isAgeClass10
         ? 'Class 10 certificate added as a listed option. No separate birth certificate required.'
-        : `Updated ${directlyCommittedFields.join(', ')}.`,
+        : `Recorded ${labelsEn.join(', ')}.`,
       whatChangedHi: isAgeClass10
         ? 'दसवीं का प्रमाणपत्र सूचीबद्ध विकल्प के रूप में जोड़ा गया। जन्म प्रमाणपत्र अलग से आवश्यक नहीं।'
-        : `${directlyCommittedFields.join(', ')} अपडेट किया गया।`,
+        : `${labelsHi.join(', ')} दर्ज किया गया।`,
       changedFields: directlyCommittedFields,
       beforeAction: beforeAct,
       afterAction: afterAct,
       ruleIds: isAgeClass10 ? ['C01_ALTERNATIVE_OPTION'] : ['DIRECT_FACT_UPDATE'],
-      passageIds: isAgeClass10 ? ['F12', 'F24', 'F26'] : ['F2', 'F10'],
+      passageIds: isAgeClass10
+        ? ['F12', 'F24', 'F26']
+        : itemPassages.length > 0
+          ? itemPassages
+          : ['F2', 'F10'],
       supersededRevision: null,
       timingMs,
       reasonCode: isAgeClass10 ? 'LISTED_AGE_ALTERNATIVE' : 'FACT_REPORTED',

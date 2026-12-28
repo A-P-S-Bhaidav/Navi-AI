@@ -1,0 +1,10 @@
+{
+  "tool": "Navi AI C09 Automated Adversarial Runner",
+  "executedAt": "2026-12-28T06:21:04.843Z",
+  "note": "Simulated deterministic checks across 50 seeds x 4 variants (200 cases). Not human speaker trials.",
+  "totalPlanned": 200,
+  "executed": 200,
+  "passed": 200,
+  "failed": 0,
+  "failures": []
+}
