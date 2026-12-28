@@ -85,9 +85,9 @@ export function resolveDeploymentCapabilities(
       !config.gates.paidProviderKillSwitch &&
       config.providerMode === 'live',
     allowPortalGuidance: true,
-    allowExtensionPairing: config.gates.enablePortalExtension,
-    allowPracticePortalSimulator: isSimulation || config.packMode === 'demo',
-    allowSyntheticFictionalPacks: isSimulation || config.packMode === 'demo',
+    allowExtensionPairing: isSimulation || config.gates.enablePortalExtension,
+    allowPracticePortalSimulator: isSimulation || config.gates.enablePortalExtension,
+    allowSyntheticFictionalPacks: isSimulation || config.gates.enablePortalExtension,
     failClosedOnMissingPack: false,
     idleTtlSeconds,
     absoluteTtlSeconds,

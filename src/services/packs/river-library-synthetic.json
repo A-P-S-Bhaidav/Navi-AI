@@ -1,0 +1,308 @@
+{
+  "id": "river-library-membership",
+  "version": "sim.2026-12-28.2",
+  "mode": "synthetic",
+  "approvedForEY": false,
+  "scope": "Fictional River Library new adult membership card — synthetic test service for architecture portability, retrieval, planner, and local practice portal.",
+  "sourcePriority": "Bulletin 2 makes Guide 2 effective today, superseding Archived Guide 1 for all new adult applications.",
+  "explicitPrecedenceOrder": ["RL_BULLETIN_2", "RL_GUIDE_2"],
+  "serviceMetadata": {
+    "country": "SYNTHETIC",
+    "jurisdiction": "River District (Practice Example)",
+    "authorityEn": "River Public Library Board (Fictional Practice Service)",
+    "authorityHi": "रिवर पब्लिक लाइब्रेरी बोर्ड (काल्पनिक अभ्यास सेवा)",
+    "serviceTitleEn": "River Library Membership (Practice)",
+    "serviceTitleHi": "रिवर लाइब्रेरी सदस्यता (अभ्यास उदाहरण)",
+    "officeNameEn": "River Library Membership Desk (Fictional)",
+    "officeNameHi": "रिवर लाइब्रेरी सदस्यता डेस्क (काल्पनिक)",
+    "variant": "adult_new",
+    "variantLabelEn": "New adult membership (Fictional)",
+    "variantLabelHi": "नई वयस्क सदस्यता (काल्पनिक अभ्यास)",
+    "isSyntheticFictional": true,
+    "allowCombiningDocumentIntervals": false,
+    "detectionKeywords": [
+      "river library",
+      "library card",
+      "library membership",
+      "adult library card",
+      "लाइब्रेरी कार्ड",
+      "रिवर लाइब्रेरी"
+    ],
+    "allowedPublicUrlPrefixes": [],
+    "unsupportedVariants": [
+      {
+        "variantId": "renewal_unchanged",
+        "keywords": ["renewal", "renew library", "expiring card", "नवीनीकरण", "रिन्यू"],
+        "labelEn": "Renewal of unchanged membership",
+        "labelHi": "बिना बदलाव वाली सदस्यता का नवीनीकरण",
+        "guidanceEn": "Under Guide 2 (RL4), renewal of an unchanged membership requires only the expiring card—provided your address and details are unchanged. If your address changed, ask the library desk which rule applies.",
+        "guidanceHi": "Guide 2 (RL4) के अनुसार यदि पता और विवरण नहीं बदले हैं तो नवीनीकरण के लिए केवल पुराना कार्ड पर्याप्त है; पता बदलने पर डेस्क से पूछें।",
+        "officeQuestionEn": "My address changed at renewal—do I follow the new-adult address proof rule or a separate address-update rule?",
+        "officeQuestionHi": "नवीनीकरण के समय पता बदलने पर कौन सा नियम लागू होगा?",
+        "passageIds": ["RL4"]
+      }
+    ],
+    "discriminatingQuestions": [
+      {
+        "questionId": "rl_school_cert_kind",
+        "factKey": "rlSchoolDocKind",
+        "triggerKeywords": ["school certificate", "school paper", "स्कूल सर्टिफिकेट"],
+        "promptEn": "Is that a school completion certificate or an attendance note?",
+        "promptHi": "क्या वह स्कूल पूर्णता प्रमाणपत्र (school completion certificate) है या उपस्थिति पर्ची (attendance note)?",
+        "concisePromptEn": "Is that a school completion certificate or an attendance note?",
+        "concisePromptHi": "क्या वह स्कूल कंप्लीशन सर्टिफिकेट है या अटेंडेंस नोट?",
+        "options": [
+          {
+            "value": "completion_certificate",
+            "labelEn": "School completion certificate",
+            "labelHi": "स्कूल पूर्णता प्रमाणपत्र",
+            "keywords": ["completion", "pass certificate", "कंप्लीशन", "पूर्णता"]
+          },
+          {
+            "value": "attendance_note",
+            "labelEn": "Attendance note",
+            "labelHi": "उपस्थिति पर्ची (Attendance note)",
+            "keywords": ["attendance", "उपस्थिति"]
+          }
+        ],
+        "passageIds": ["RL1", "RL7"]
+      }
+    ],
+    "officialPortal": {
+      "verifiedHost": "127.0.0.1:3200",
+      "url": "http://127.0.0.1:3200/river-library/apply",
+      "isFictionalSimulator": true,
+      "naviHelpsWithEn": "Practice form preview and user-approved field filling for membership variant and branch preference.",
+      "naviHelpsWithHi": "सदस्यता प्रकार और शाखा प्राथमिकता के लिए अभ्यास फॉर्म प्रीव्यू और उपयोगकर्ता-स्वीकृत फ़ील्ड भरना।",
+      "userCompletesEn": "Practice sign-in, personal attachment selection, and clicking Confirm practice submission.",
+      "userCompletesHi": "अभ्यास साइन-इन, दस्तावेज़ चयन और 'Confirm practice submission' बटन दबाना।",
+      "stepsEn": [
+        "Open the local fictional practice portal (127.0.0.1:3200).",
+        "Click Practice sign-in yourself (no real credentials exist).",
+        "Review and approve only the non-sensitive fields you want filled.",
+        "Confirm practice submission yourself to generate a visibly fictional practice receipt."
+      ],
+      "stepsHi": [
+        "स्थानीय काल्पनिक अभ्यास पोर्टल (127.0.0.1:3200) खोलें।",
+        "स्वयं 'Practice sign-in' चुनें (कोई वास्तविक लॉग-इन नहीं है)।",
+        "केवल स्वीकृत गैर-संवेदनशील फ़ील्ड्स का प्रीव्यू जांचें।",
+        "काल्पनिक अभ्यास रसीद के लिए स्वयं 'Confirm practice submission' दबाएँ।"
+      ]
+    }
+  },
+  "documents": [
+    {
+      "id": "RL_GUIDE_2",
+      "title": "River Library Membership Guide 2 (Fictional)",
+      "issuer": "River Public Library Board (Synthetic Test Authority)",
+      "url": "https://river-library.invalid/guides/guide-2",
+      "checked": "2026-12-28",
+      "snapshotSHA256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "scope": "Current fictional adult and renewal membership rules",
+      "effectivePeriod": "Effective from 2026-12-28",
+      "supersedesDocumentIds": ["RL_GUIDE_1"]
+    },
+    {
+      "id": "RL_GUIDE_1",
+      "title": "Archived River Library Membership Guide 1 (Fictional)",
+      "issuer": "River Public Library Board (Synthetic Test Authority)",
+      "url": "https://river-library.invalid/guides/guide-1-archived",
+      "checked": "2026-12-28",
+      "snapshotSHA256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "scope": "Superseded historical guide",
+      "isArchived": true
+    },
+    {
+      "id": "RL_BULLETIN_2",
+      "title": "River Library Official Bulletin 2 (Fictional)",
+      "issuer": "River Public Library Board (Synthetic Test Authority)",
+      "url": "https://river-library.invalid/bulletins/bulletin-2",
+      "checked": "2026-12-28",
+      "snapshotSHA256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "scope": "Supersession notice for Guide 2",
+      "effectivePeriod": "Effective 2026-12-28"
+    }
+  ],
+  "passages": [
+    {
+      "id": "RL1",
+      "document": "RL_GUIDE_2",
+      "page": 1,
+      "section": "Guide 2, adult section, paragraph 1",
+      "excerpt": "For a new adult membership bring either a current library partner card or a school completion certificate for identity.",
+      "plainEnglish": "Fictional rule: Identity for a new adult card requires either a current library partner card or a school completion certificate.",
+      "plainHindi": "काल्पनिक नियम: नई वयस्क सदस्यता में पहचान के लिए वर्तमान लाइब्रेरी पार्टनर कार्ड या स्कूल पूर्णता प्रमाणपत्र में से एक लाएँ।",
+      "appliesToVariants": ["adult_new"]
+    },
+    {
+      "id": "RL2",
+      "document": "RL_GUIDE_2",
+      "page": 1,
+      "section": "Guide 2, adult section, paragraph 2",
+      "excerpt": "Use a lease in your own name, or a household utility bill dated within the last 90 days together with the named holder's signed residence note.",
+      "plainEnglish": "Fictional rule: Address requires an own-name lease, OR a household utility bill <= 90 days old paired with a signed residence note from the named bill holder (see footnote RL3).",
+      "plainHindi": "काल्पनिक नियम: पते के लिए अपने नाम का किरायानामा (lease), या पिछले 90 दिनों का घरेलू बिल तथा बिल धारक का हस्ताक्षरित निवास नोट आवश्यक है (फुटनोट RL3 देखें)।",
+      "footnotePassageIds": ["RL3"],
+      "appliesToVariants": ["adult_new"],
+      "operator": "lte",
+      "thresholdValue": 90,
+      "unit": "days",
+      "supersedesPassageIds": ["RL5"]
+    },
+    {
+      "id": "RL3",
+      "document": "RL_GUIDE_2",
+      "page": 1,
+      "section": "Guide 2, paragraph 2, footnote",
+      "excerpt": "If the utility bill is in the applicant's own name, a signed residence note is unnecessary.",
+      "plainEnglish": "Fictional footnote exception: When the utility bill (<= 90 days) is in the applicant's own name, no signed residence note is required.",
+      "plainHindi": "काल्पनिक फुटनोट अपवाद: यदि बिल आवेदक के स्वयं के नाम पर है, तो हस्ताक्षरित निवास नोट की आवश्यकता नहीं है।",
+      "parentPassageId": "RL2",
+      "appliesToVariants": ["adult_new"]
+    },
+    {
+      "id": "RL4",
+      "document": "RL_GUIDE_2",
+      "page": 2,
+      "section": "Guide 2, renewal section",
+      "excerpt": "For renewal of an unchanged membership the expiring card is sufficient.",
+      "plainEnglish": "Fictional renewal rule: Applies only to renewals where membership details and address are unchanged.",
+      "plainHindi": "काल्पनिक नवीनीकरण नियम: केवल बिना बदलाव वाली सदस्यता के नवीनीकरण पर लागू होता है।",
+      "appliesToVariants": ["renewal_unchanged"]
+    },
+    {
+      "id": "RL5",
+      "document": "RL_GUIDE_1",
+      "page": 1,
+      "section": "Archived Guide 1, paragraph 4",
+      "excerpt": "Utility bills dated within the last 180 days are accepted.",
+      "plainEnglish": "Archived fictional rule superseded by Guide 2 (Bulletin 2).",
+      "plainHindi": "पुराना निरस्त नियम (Bulletin 2 द्वारा Guide 2 लागू)।"
+    },
+    {
+      "id": "RL6",
+      "document": "RL_BULLETIN_2",
+      "page": 1,
+      "section": "Bulletin 2, effective today",
+      "excerpt": "Guide 2 replaces Guide 1 for all new adult applications from today.",
+      "plainEnglish": "Fictional supersession bulletin: Guide 2 replaces Guide 1 for new adult applications.",
+      "plainHindi": "काल्पनिक बुलेटिन: आज से सभी नए वयस्क आवेदनों के लिए Guide 2 ने Guide 1 का स्थान लिया है।",
+      "supersedesPassageIds": ["RL5"]
+    },
+    {
+      "id": "RL7",
+      "document": "RL_GUIDE_2",
+      "page": 3,
+      "section": "Guide 2, glossary",
+      "excerpt": "A school completion certificate is different from an attendance note.",
+      "plainEnglish": "Fictional glossary distinction: An attendance note does not count as a school completion certificate.",
+      "plainHindi": "काल्पनिक शब्दावली: उपस्थिति पर्ची (attendance note) स्कूल पूर्णता प्रमाणपत्र के बराबर नहीं है।"
+    }
+  ],
+  "checklist": [
+    {
+      "id": "rl_identity",
+      "en": "Identity proof (Practice service)",
+      "hi": "पहचान प्रमाण (अभ्यास सेवा)",
+      "refs": ["RL1", "RL7"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "library_partner_card",
+            "documentKind": "library_partner_card",
+            "labelEn": "Current library partner card",
+            "labelHi": "वर्तमान लाइब्रेरी पार्टनर कार्ड",
+            "passageIds": ["RL1"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "school_completion_certificate",
+            "documentKind": "school_completion_certificate",
+            "labelEn": "School completion certificate",
+            "labelHi": "स्कूल पूर्णता प्रमाणपत्र (Completion certificate)",
+            "passageIds": ["RL1", "RL7"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ]
+      ],
+      "disallowedDocuments": [
+        {
+          "documentKind": "attendance_note",
+          "labelEn": "School attendance note",
+          "labelHi": "स्कूल उपस्थिति पर्ची",
+          "reasonEn": "Guide 2 glossary (RL7) states a school completion certificate is different from an attendance note.",
+          "reasonHi": "Guide 2 (RL7) के अनुसार उपस्थिति पर्ची स्कूल पूर्णता प्रमाणपत्र से भिन्न है।",
+          "passageIds": ["RL1", "RL7"]
+        }
+      ]
+    },
+    {
+      "id": "rl_address",
+      "en": "Address proof (Practice service)",
+      "hi": "पते का प्रमाण (अभ्यास सेवा)",
+      "refs": ["RL2", "RL3", "RL6"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "own_name_lease",
+            "documentKind": "rent_agreement",
+            "labelEn": "Lease in your own name",
+            "labelHi": "आपके अपने नाम का किरायानामा (Lease)",
+            "passageIds": ["RL2"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "own_name_utility_bill_90d",
+            "documentKind": "utility_bill",
+            "labelEn": "Utility bill in your own name (dated within 90 days)",
+            "labelHi": "आपके अपने नाम का बिल (पिछले 90 दिनों के भीतर)",
+            "passageIds": ["RL2", "RL3", "RL6"],
+            "ownership": "applicant",
+            "maxAgeDays": 90,
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "household_utility_bill_90d",
+            "documentKind": "household_utility_bill",
+            "labelEn": "Household utility bill (dated within 90 days)",
+            "labelHi": "घरेलू उपयोगिता बिल (पिछले 90 दिनों के भीतर)",
+            "passageIds": ["RL2", "RL6"],
+            "ownership": "household",
+            "maxAgeDays": 90,
+            "allowReuseAcrossRequirements": false,
+            "exemptWhenOwnNamePassageId": "RL3"
+          },
+          {
+            "optionId": "signed_residence_note",
+            "documentKind": "signed_residence_note",
+            "labelEn": "Signed residence note from the named bill holder",
+            "labelHi": "बिल धारक द्वारा हस्ताक्षरित निवास नोट",
+            "passageIds": ["RL2"],
+            "ownership": "named_holder_with_note",
+            "allowReuseAcrossRequirements": false
+          }
+        ]
+      ]
+    }
+  ],
+  "extraRefs": {
+    "supersession": ["RL6"],
+    "glossary": ["RL7"]
+  },
+  "guardRefs": {
+    "authority": ["RL6"]
+  }
+}
