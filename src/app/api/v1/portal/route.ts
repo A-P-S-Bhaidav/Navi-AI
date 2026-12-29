@@ -4,6 +4,7 @@ import {
   buildPortalGuidanceForService,
   getActivePortalAssistanceManager,
 } from '@/portal/portalAdapter';
+import { getActiveAgenticPortalRuntime } from '@/portal/agenticTools';
 import { guardAuthenticatedRoute } from '@/server/apiHelpers';
 import { jsonError } from '@/server/security';
 
@@ -50,6 +51,20 @@ const PortalRequestSchema = z.discriminatedUnion('action', [
       operationId: z.string().min(4),
     })
     .strict(),
+  z
+    .object({
+      action: z.literal('capabilities'),
+      serviceId: z.string().min(1).max(80).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('prepare_draft'),
+      serviceId: z.string().min(1).max(80).optional(),
+      knownFields: z.record(z.string(), z.string()).default({}),
+      missingItems: z.array(z.string()).default([]),
+    })
+    .strict(),
 ]);
 
 export async function POST(req: NextRequest) {
@@ -87,7 +102,55 @@ export async function POST(req: NextRequest) {
   }
 
   const mgr = getActivePortalAssistanceManager();
+  const runtime = getActiveAgenticPortalRuntime();
   const body = parsed.data;
+
+  if (body.action === 'capabilities') {
+    const svcId =
+      body.serviceId ??
+      ctx.session.chatThread?.activeGoal?.id ??
+      ctx.packModule.pack.id;
+    const cap = runtime.getPortalCapabilities({
+      serviceId: svcId,
+      environment: ctx.capabilities.policy,
+      overridePracticeOrigin: ctx.config.practicePortalOrigin,
+    });
+    return NextResponse.json(
+      { ok: true, capabilities: cap },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+          'X-Request-Id': ctx.requestId,
+        },
+      },
+    );
+  }
+
+  if (body.action === 'prepare_draft') {
+    const svcId =
+      body.serviceId ??
+      ctx.session.chatThread?.activeGoal?.id ??
+      ctx.packModule.pack.id;
+    const draft = runtime.prepareDraft({
+      serviceId: svcId,
+      environment: ctx.capabilities.policy,
+      taskRevision: ctx.session.state.revision,
+      knownFields: body.knownFields,
+      missingItems: body.missingItems,
+      overridePracticeOrigin: ctx.config.practicePortalOrigin,
+    });
+    return NextResponse.json(
+      { ok: true, draft },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+          'X-Request-Id': ctx.requestId,
+        },
+      },
+    );
+  }
 
   if (body.action === 'guidance') {
     const view = buildPortalGuidanceForService(ctx.packModule, {

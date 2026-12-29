@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, unlinkSync, readFileSync, writeFileSync, renameSync, constants as fsConstants } from 'node:fs';
 import path from 'node:path';
+import Redis from 'ioredis';
 import {
   getServerConfig,
   MICRO_INR_PER_INR,
@@ -337,6 +339,76 @@ export class FileLockedBudgetDriver implements BudgetStorageDriver {
       return result;
     } finally {
       this.releaseFileLock();
+    }
+  }
+}
+
+export class RedisBudgetDriver implements BudgetStorageDriver {
+  private readonly client: Redis;
+  private readonly ledgerKey: string;
+  private readonly lockKey: string;
+
+  constructor(redisUrl: string, keyPrefix = 'navi:budget:v3') {
+    this.client = new Redis(redisUrl, {
+      maxRetriesPerRequest: 1,
+      connectTimeout: 3000,
+      lazyConnect: true,
+    });
+    this.ledgerKey = `${keyPrefix}:ledger`;
+    this.lockKey = `${keyPrefix}:lock`;
+  }
+
+  public async close(): Promise<void> {
+    try {
+      await this.client.quit();
+    } catch {
+      this.client.disconnect();
+    }
+  }
+
+  public async runExclusive<T>(fn: (state: BudgetLedgerSnapshot) => T | Promise<T>): Promise<T> {
+    if (this.client.status === 'wait') {
+      await this.client.connect();
+    }
+    const token = randomBytes(12).toString('hex');
+    const deadline = Date.now() + 3500;
+    let locked = false;
+
+    while (Date.now() < deadline) {
+      const ok = await this.client.set(this.lockKey, token, 'PX', 4500, 'NX');
+      if (ok === 'OK') {
+        locked = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 12 + Math.floor(Math.random() * 16)));
+    }
+
+    if (!locked) {
+      throw new Error('REDIS_BUDGET_LOCK_TIMEOUT');
+    }
+
+    try {
+      const raw = await this.client.get(this.ledgerKey);
+      let snap: BudgetLedgerSnapshot = {
+        operations: {},
+        adjustments: [],
+        warnedCases: {},
+        suspendedScopes: {},
+      };
+      if (raw) {
+        snap = JSON.parse(raw) as BudgetLedgerSnapshot;
+      }
+      const result = await fn(snap);
+      await this.client.set(this.ledgerKey, JSON.stringify(snap));
+      return result;
+    } finally {
+      const unlockLua =
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+      try {
+        await this.client.eval(unlockLua, 1, this.lockKey, token);
+      } catch {
+        // Lock expires automatically after PX TTL
+      }
     }
   }
 }
@@ -724,7 +796,8 @@ export class AtomicProviderBudgetService {
     if (this.simulatedOffline) {
       return { proceed: false, reason: 'LEDGER_UNAVAILABLE' };
     }
-    return this.driver.runExclusive((state) => {
+    try {
+      return await this.driver.runExclusive((state) => {
       const op = state.operations[operationId];
       if (!op) return { proceed: false, reason: 'UNKNOWN_OPERATION' };
       if (op.status === 'settled') return { proceed: false, reason: 'ALREADY_SETTLED' };
@@ -756,6 +829,9 @@ export class AtomicProviderBudgetService {
       op.status = 'dispatched';
       return { proceed: true };
     });
+    } catch {
+      return { proceed: false, reason: 'LEDGER_UNAVAILABLE' };
+    }
   }
 
   /**
@@ -1068,16 +1144,38 @@ export function buildBudgetGateOptionsFromConfig(
 declare global {
   // eslint-disable-next-line no-var
   var __NAVI_AI_PROVIDER_BUDGET__: AtomicProviderBudgetService | undefined;
+  // eslint-disable-next-line no-var
+  var __NAVI_AI_PROVIDER_BUDGET_DRIVER_KEY__: string | undefined;
 }
 
 export function getActiveProviderBudgetService(
   overrideConfig?: ServerConfig,
 ): AtomicProviderBudgetService {
   const cfg = overrideConfig ?? getServerConfig();
-  if (!globalThis.__NAVI_AI_PROVIDER_BUDGET__) {
+  const sharedFile = (process.env.SHARED_BUDGET_FILE_PATH ?? '').trim();
+  const desiredDriverKey =
+    cfg.storeMode === 'redis'
+      ? `redis:${cfg.redisUrl}`
+      : sharedFile
+        ? `file:${sharedFile}`
+        : 'memory';
+
+  if (
+    !globalThis.__NAVI_AI_PROVIDER_BUDGET__ ||
+    globalThis.__NAVI_AI_PROVIDER_BUDGET_DRIVER_KEY__ !== desiredDriverKey
+  ) {
+    const driver: BudgetStorageDriver =
+      cfg.storeMode === 'redis'
+        ? new RedisBudgetDriver(cfg.redisUrl)
+        : sharedFile
+          ? new FileLockedBudgetDriver(sharedFile)
+          : new InMemoryBudgetDriver();
+
     globalThis.__NAVI_AI_PROVIDER_BUDGET__ = new AtomicProviderBudgetService(
       buildBudgetGateOptionsFromConfig(cfg),
+      driver,
     );
+    globalThis.__NAVI_AI_PROVIDER_BUDGET_DRIVER_KEY__ = desiredDriverKey;
   } else {
     globalThis.__NAVI_AI_PROVIDER_BUDGET__.updateOptions(buildBudgetGateOptionsFromConfig(cfg));
   }
@@ -1088,4 +1186,5 @@ export function resetProviderBudgetServiceForTests(
   custom?: AtomicProviderBudgetService,
 ): void {
   globalThis.__NAVI_AI_PROVIDER_BUDGET__ = custom;
+  globalThis.__NAVI_AI_PROVIDER_BUDGET_DRIVER_KEY__ = custom ? 'custom_test' : undefined;
 }

@@ -17,6 +17,7 @@ interface PracticePortalSubmission {
 
 export function createPracticePortalServer() {
   const submissions = new Map<string, PracticePortalSubmission>();
+  let totalWriteRequestsReceived = 0;
 
   const renderPageHtml = (title: string, bodyHtml: string) => `<!doctype html>
 <html lang="en">
@@ -96,6 +97,7 @@ export function createPracticePortalServer() {
                   <option value="">-- Select application type --</option>
                   <option value="adult_new">New adult membership</option>
                   <option value="renewal_unchanged">Renewal (unchanged details)</option>
+                  <option value="replacement_card">Replacement library card</option>
                 </select>
               </div>
               <div class="field">
@@ -181,6 +183,7 @@ export function createPracticePortalServer() {
         const raw = Buffer.concat(chunks).toString('utf8');
         const params = new URLSearchParams(raw);
         const opId = params.get('operationId') || 'op_default';
+        totalWriteRequestsReceived += 1;
         let rec = submissions.get(opId);
         if (!rec) {
           rec = {
@@ -217,7 +220,14 @@ export function createPracticePortalServer() {
       const opId = reqUrl.searchParams.get('operationId') ?? '';
       const rec = submissions.get(opId) ?? null;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ found: Boolean(rec), receipt: rec }));
+      res.end(
+        JSON.stringify({
+          found: Boolean(rec),
+          receipt: rec,
+          ledgerSize: submissions.size,
+          totalWriteRequestsReceived,
+        }),
+      );
       return;
     }
 

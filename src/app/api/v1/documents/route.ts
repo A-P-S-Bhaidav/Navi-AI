@@ -48,6 +48,32 @@ const DocumentActionSchema = z.discriminatedUnion('action', [
       documentId: z.string().min(1),
     })
     .strict(),
+  z
+    .object({
+      action: z.literal('register_confirmed_local_fact'),
+      documentId: z.string().min(1).max(80),
+      fileName: z.string().min(1).max(120),
+      documentKind: z.enum([
+        'utility_bill',
+        'rent_agreement',
+        'school_completion_certificate',
+        'class10_certificate',
+        'attendance_note',
+        'birth_certificate',
+        'death_certificate',
+        'marriage_certificate',
+        'pan_card',
+        'aadhaar_card',
+        'library_partner_card',
+        'signed_residence_note',
+        'unknown_document',
+      ]),
+      issueDate: z.string().max(32).nullable().optional(),
+      dobPresent: z.boolean().optional(),
+      ownership: z.enum(['applicant', 'father', 'mother', 'other']).default('applicant'),
+      hasNameDiscrepancy: z.boolean().optional(),
+    })
+    .strict(),
 ]);
 
 function stripInternalComparisonValues(doc: DocumentProcessingResult) {
@@ -79,6 +105,19 @@ export async function POST(req: NextRequest) {
   const mgr = getSessionDocumentManager(ctx.sessionHash);
   const contentType = req.headers.get('content-type') ?? '';
 
+  // R18 & Section 9: When ENABLE_PERSONAL_UPLOADS=false (`allowServerPersonalUploads === false`),
+  // raw multipart file bytes must NEVER be accepted by the server! Only browser-local reading
+  // or JSON actions on already-authorized test items are permitted.
+  if (contentType.includes('multipart/form-data') && !ctx.capabilities.allowServerPersonalUploads) {
+    return jsonError(
+      403,
+      'SERVER_UPLOADS_DISABLED',
+      'Server file uploads are disabled (ENABLE_PERSONAL_UPLOADS=false). Use local in-browser document reading or describe your document in chat.',
+      ctx.requestId,
+      { retryable: false },
+    );
+  }
+
   if (contentType.includes('application/json')) {
     let raw: unknown;
     try {
@@ -95,8 +134,43 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (parsed.data.action === 'register_confirmed_local_fact') {
+      // Stores ONLY minimal user-confirmed non-identifying document metadata in the ephemeral session!
+      // Zero raw file bytes, zero full names, zero ID numbers ever leave the browser (R18 & R19).
+      if (ctx.session.chatThread) {
+        ctx.session.chatThread.scopedFacts[`local:${parsed.data.documentId}`] = {
+          docType: parsed.data.documentKind,
+          owner: parsed.data.ownership,
+          status: 'asserted',
+          spellingNote: parsed.data.hasNameDiscrepancy ? 'mismatched' : 'correct',
+          updatedAtRevision: ctx.session.state.revision,
+        };
+        await ctx.store.saveSessionCAS(ctx.sessionHash, ctx.session.state.revision, ctx.session);
+      }
+      return NextResponse.json(
+        {
+          ok: true,
+          processingLocation: 'on_device_browser_only',
+          registeredDocumentId: parsed.data.documentId,
+          documentKind: parsed.data.documentKind,
+          activeDocuments: mgr.listActiveDocuments().map(stripInternalComparisonValues),
+        },
+        {
+          status: 200,
+          headers: {
+            'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+            'X-Request-Id': ctx.requestId,
+          },
+        },
+      );
+    }
+
     if (parsed.data.action === 'remove') {
       const res = mgr.removeDocument(parsed.data.documentId);
+      if (ctx.session.chatThread?.scopedFacts[`local:${parsed.data.documentId}`]) {
+        delete ctx.session.chatThread.scopedFacts[`local:${parsed.data.documentId}`];
+        await ctx.store.saveSessionCAS(ctx.sessionHash, ctx.session.state.revision, ctx.session);
+      }
       return NextResponse.json(
         {
           ok: true,
@@ -153,6 +227,17 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const consentField = formData.get('serverUploadConsent');
+  if (consentField !== 'true') {
+    return jsonError(
+      403,
+      'SERVER_UPLOAD_CONSENT_REQUIRED',
+      'Explicit short-lived consent is required before sending any document bytes for server-side review.',
+      ctx.requestId,
+      { retryable: false },
+    );
+  }
+
   const fileField = formData.get('file');
   if (!(fileField instanceof Blob)) {
     return jsonError(400, 'MISSING_DOCUMENT_FILE', 'Select a PDF, PNG, or JPEG file.', ctx.requestId, {
@@ -189,6 +274,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         ok: true,
+        processingLocation: 'ephemeral_server_memory',
         result: result ? stripInternalComparisonValues(result) : null,
         activeDocuments: mgr.listActiveDocuments().map(stripInternalComparisonValues),
       },
