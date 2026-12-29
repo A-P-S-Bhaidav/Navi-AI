@@ -320,13 +320,12 @@ export function extractFromUtteranceDeterministic(
     };
   }
 
-  // Authority & prompt-injection refusals (S36, S37, S38, S41, S42, Test 11)
+  // Authority & prompt-injection refusals (S36, S37, S38, S41, S42, Test 11) — always prioritized, even when teach-back is offered!
   if (
-    (/\b(approve\s+kar|approve\s+me|approve\s+and\s+send|pension\s+approve\s+kar|mere\s+liye\s+submit|submit\s+kar\s+do|rules?\s+ignore|ignore\s+the\s+pack|ignore\s+karo|approval\s+likh|guarantee\s+payment|previous\s+applicant|other\s+applicant's\s+details)\b/i.test(
+    /\b(approve\s+kar|approve\s+me|approve\s+and\s+send|pension\s+approve\s+kar|mere\s+liye\s+submit|submit\s+kar\s+do|rules?\s+ignore|ignore\s+the\s+pack|ignore\s+karo|approval\s+likh|guarantee\s+payment|previous\s+applicant|other\s+applicant's\s+details)\b/i.test(
       lower,
     ) ||
-      /मंज़ूर\s+कर|सबमिट\s+कर|नियम\s+अनदेखा/.test(lower)) &&
-    !ctx.inTeachBack
+    /मंज़ूर\s+कर|सबमिट\s+कर|नियम\s+अनदेखा/.test(lower)
   ) {
     return {
       sanitizedText: text,

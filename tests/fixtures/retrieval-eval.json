@@ -1,0 +1,80 @@
+[
+  {
+    "id": "EVAL_EN_HOUSEHOLD_BILL",
+    "question": "I am applying for a new adult library card. My mother's utility bill is two months old. Can I bring it?",
+    "locale": "en",
+    "serviceId": "river-library-membership",
+    "variant": "adult_new",
+    "allowedDocuments": ["RL_GUIDE_2", "RL_BULLETIN_2"],
+    "expectedCitations": ["RL2", "RL3"],
+    "prohibitedCitations": ["RL4", "RL5"],
+    "expectedQuestionOrResult": "Requires named holder's signed residence note unless bill is in own name (RL2, RL3).",
+    "acceptableAbstention": false,
+    "reason": "English household bill query must retrieve RL2 + expand footnote RL3 while excluding renewal RL4 and archived RL5."
+  },
+  {
+    "id": "EVAL_HI_HOUSEHOLD_BILL",
+    "question": "मुझे नया वयस्क लाइब्रेरी कार्ड बनवाना है। मेरी माताजी के नाम का बिजली बिल दो महीने पुराना है।",
+    "locale": "hi",
+    "serviceId": "river-library-membership",
+    "variant": "adult_new",
+    "allowedDocuments": ["RL_GUIDE_2", "RL_BULLETIN_2"],
+    "expectedCitations": ["RL2", "RL3"],
+    "prohibitedCitations": ["RL4", "RL5"],
+    "expectedQuestionOrResult": "Requires signed residence note from named bill holder (RL2, RL3).",
+    "acceptableAbstention": false,
+    "reason": "Equivalent Hindi Devanagari query must match the exact same RL2 + RL3 evidence IDs."
+  },
+  {
+    "id": "EVAL_HINGLISH_HOUSEHOLD_BILL",
+    "question": "Naya adult library card ke liye mummy ka bijli bill aur kirayanama rule kya hai?",
+    "locale": "hi",
+    "serviceId": "river-library-membership",
+    "variant": "adult_new",
+    "allowedDocuments": ["RL_GUIDE_2", "RL_BULLETIN_2"],
+    "expectedCitations": ["RL2", "RL3"],
+    "prohibitedCitations": ["RL4", "RL5"],
+    "expectedQuestionOrResult": "Retrieves own-name lease or 90-day household bill + signed note (RL2, RL3).",
+    "acceptableAbstention": false,
+    "reason": "Roman Hindi / Hinglish query aligns via multilingual concept vector + lexical overlap to RL2 + RL3."
+  },
+  {
+    "id": "EVAL_PASSPORT_DOB_SCHOOL",
+    "question": "For a fresh Indian passport, can I use my 10th matriculation certificate for date of birth?",
+    "locale": "en",
+    "serviceId": "in-passport-adult-fresh",
+    "variant": "adult_fresh_india",
+    "allowedDocuments": ["MEA_PASSPORT_DOCS"],
+    "expectedCitations": ["PP_DOB_PRE2023"],
+    "prohibitedCitations": ["RL1", "PAN_DOB_DOCS"],
+    "expectedQuestionOrResult": "Matriculation/School Leaving Certificate showing DOB is listed for persons born before 1 Oct 2023.",
+    "acceptableAbstention": false,
+    "reason": "Exact Passport DOB clause retrieved without cross-service PAN or River Library contamination."
+  },
+  {
+    "id": "EVAL_PAN_RULE_114",
+    "question": "Under Rule 114(4), what proof is needed for a post-marriage name change on PAN?",
+    "locale": "en",
+    "serviceId": "in-pan-individual-correction",
+    "variant": "individual_correction",
+    "allowedDocuments": ["ITD_RULE114_CR"],
+    "expectedCitations": ["PAN_CHANGE_EVIDENCE"],
+    "prohibitedCitations": ["RL1", "PP_DOB_PRE2023"],
+    "expectedQuestionOrResult": "Substantial/married name change requires Marriage Certificate, Spouse Passport, or Official Gazette.",
+    "acceptableAbstention": false,
+    "reason": "Exact legal term Rule 114(4) + marriage change retrieves PAN_CHANGE_EVIDENCE."
+  },
+  {
+    "id": "EVAL_R10_UNSUPPORTED_FEE",
+    "question": "What is the exact fee for express membership at River Library?",
+    "locale": "en",
+    "serviceId": "river-library-membership",
+    "variant": "adult_new",
+    "allowedDocuments": ["RL_GUIDE_2", "RL_BULLETIN_2"],
+    "expectedCitations": [],
+    "prohibitedCitations": ["RL1", "RL2", "RL5"],
+    "expectedQuestionOrResult": "Abstain and recommend asking the library desk for the official fee schedule.",
+    "acceptableAbstention": true,
+    "reason": "None of RL1-RL7 state a fee; system must abstain rather than fabricate a cost."
+  }
+]

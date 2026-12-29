@@ -1,48 +1,35 @@
-# Navi AI — Developer Notes & Deferred Experimental Gates
+# Navi AI — Developer Notes, Upgrade Architecture & Experimental Gates
 
-This document records internal architectural boundaries, counterfactual testing notes, and the explicit experimental gates for **C11 (Offline speech recognition)** and **C12 (Document OCR)**, both of which are deferred outside the active web product by design.
+> **Historical Note on Round-1 `C11`/`C12` Deferral:** In the original single-service Round-1 build (`ec3ab92b`), both `C11` (Offline speech recognition) and `C12` (Document OCR) were deferred outside the web product. Under the `NAVI-UPGRADE.md` (Revision 2) architecture on `feature/navi-paperwork`:
+> - **Local Document Extraction & Offline OCR (`Section 8`, `D01–D12`)** is now **ACTIVE in `general` and `simulation` policies** (`src/documents/documentReader.ts`, `/api/v1/documents`, `src/components/DocumentReviewSheet.tsx`), using local `unpdf` digital PDF extraction and local offline `tesseract.js` (`@tesseract.js-data/eng` & `hin`, `cacheMethod: 'none'`) with zero cloud calls by default, while remaining **strictly disabled (`403` and UI omitted) in `competition` mode (`PACK_MODE=approved`)**.
+> - **On-device browser offline ASR (`C11`)** remains **deferred** until quantized Hindi/Hinglish model licensing and offline low-end Android benchmarks are authorized.
 
-## 1. Active vs Deferred Capabilities
+---
 
-| ID | Capability | Status | Location |
+## 1. Capability & Subsystem Map
+
+| Subsystem / ID | Status | Policy Availability | Key Modules |
 |---|---|---|---|
-| C01 | Minimum document intelligence | Active | `src/domain/planner.ts`, `src/domain/engine.ts` |
-| C02 | Consequence-aware speech verification | Active | `src/domain/consequence.ts`, `src/domain/engine.ts` |
-| C03 | Spoken understanding verification (voluntary teach-back) | Active | `src/domain/teachback.ts`, `src/components/WorkspaceView.tsx` |
-| C04 | Live interruption and correction | Active | `src/components/NaviContext.tsx`, `src/domain/engine.ts` |
-| C05 | Source conflict detection | Active | `src/domain/conflicts.ts`, `src/components/Dialogs.tsx` |
-| C06 | Automatic stale advice removal | Active | `src/server/store.ts`, `src/app/api/v1/*`, `src/components/NaviContext.tsx` |
-| C07 | Downloadable neutral audio instructions | Active | `src/app/api/v1/case/audio/route.ts`, `src/components/Dialogs.tsx` |
-| C08 | Low-bandwidth speech mode | Active | `src/components/NaviContext.tsx`, `src/components/Dialogs.tsx` |
-| C09 | Automated adversarial testing (200-case matrix) | Active (internal CLI) | `scripts/adversarial-runner.ts` |
-| C10 | Visual reasoning history ("What changed?") | Active | `src/components/WorkspaceView.tsx`, `src/components/CaseFileView.tsx` |
-| C11 | Offline speech recognition | **Deferred** | No public route or UI control |
-| C12 | Document OCR | **Deferred** | No camera permission, upload box, or public route |
+| `C01–C10` Core voice, planner, conflict, stale-fencing, neutral audio, low-data, 200-case adversarial & history | Active | All policies | `src/domain/*`, `src/components/*`, `scripts/adversarial-runner.ts` |
+| Deployment policy isolation (`M01–M06`) | Active | Server-enforced | `src/server/policy.ts`, `src/services/registry.ts` |
+| Atomic `microINR` Sarvam budget ledger, compact speech, VAD & 3-tier reuse (`V01–V24`, `COST01–COST40`) | Active | All policies (`₹0` default) | `src/server/budget.ts`, `src/domain/speechPlan.ts`, `src/providers/{vad,speechRouter,spy}.ts` |
+| Official authority registry, HTML table/footnote chunker, hybrid retriever & review CLI (`R01–R10`) | Active | `general` & `simulation` | `src/knowledge/*`, `db/migrations/*`, `scripts/{worker,knowledge-review}.ts` |
+| Multi-task engine, minimal pairs (`S10–S18`), subordinate task return & 10-minute lifecycle (`L01–L10`) | Active | `general` & `simulation` (`10m` TTL in all) | `src/domain/{minimalPairs,multiTaskEngine,planner}.ts`, `src/server/store.ts` |
+| Local digital PDF + offline Tesseract OCR & conservative name discrepancy checks (`D01–D12`) | Active | `general` & `simulation` (off in `competition`) | `src/documents/{documentReader,syntheticFixtures}.ts`, `src/app/api/v1/documents/route.ts` |
+| Portal handoff, standalone fictional practice portal & Chromium MV3 side-panel extension (`B01–B12`) | Active | Guidance in `general`; full practice in `simulation`; off in `competition` | `src/portal/portalAdapter.ts`, `scripts/practice-portal-server.ts`, `extension/*` |
+| `C11` On-device browser offline speech recognition | Deferred | Disabled | Requires licensed quantized Hindi/Hinglish ASR model & air-gapped Android benchmark |
 
-## 2. Counterfactual Verification Notes
+---
 
-In addition to the canonical correction path (8 years stay + 2 years of electricity bills -> `REFER_PARTIAL` with Class 10 age alternative preserved and two-witness guidance withdrawn):
+## 2. Storage & Privacy Boundaries
 
-- **Full 5-year rent agreement counterfactual**: Replacing the correction with rent agreements covering the full latest 5 years transitions to `CHECK_LIST` (`F4`), retiring the missing-period referral and advancing to remaining unchecked items.
-- **Count-only counterfactual**: Saying `"mere paas do bills hain"` without a covered duration transitions to `ASK_COVERAGE` rather than assuming 2 years.
-- **Single-bill age counterfactual**: Saying `"ek bill jo do saal purana hai"` transitions to `ASK_COVERAGE` because one document's print date does not establish continuous coverage.
-- **Exact 60-month boundary counterfactual**: Reporting `"aaj paanch saal poore hue"` prioritizes the `F1` vs `W1` boundary conflict (`REFER_BOUNDARY`), surfacing both excerpts side by side without silently picking one.
+1. **Public Knowledge Store (`PostgreSQL + pgvector`):** Stores only public authority registries, immutable source document versions, passage chunks, public vector embeddings, publication review audit records, and **text-free** financial budget ledger rows (`provider_budget_operations` unlinks `case_budget_handle` on session delete/expiry). Personal uploads, transcripts, and applicant facts are **never** written to or embedded into PostgreSQL.
+2. **Private Session State (`MemorySessionStore` / Ephemeral `RedisSessionStore`):** Keyed by HMAC-SHA256 hashed session token, expiring after `600s` (10 minutes) idle or `3600s` (60 minutes) absolute lifetime. Background `GET` polls do not extend the idle clock (`L03`); only deliberate user turns or `"Keep working"` (`L04`) extend activity up to the 60-minute cap.
+3. **Browser Memory:** Private replay audio blobs and current projections live strictly in volatile React tab memory (`Map<string, Blob>`), revoked immediately via `URL.revokeObjectURL` on revision advance, service switch, `pageshow` BFCache restore, 10-minute expiry, or `"Start over"`. `scripts/lint-check.mjs` blocks `localStorage.setItem`, `indexedDB.open`, third-party CDNs/analytics, and emojis across `src/`.
 
-## 3. Experimental Gate for C11 — Offline Speech Recognition (Deferred)
+---
 
-- **Scope boundary**: Browser `webkitSpeechRecognition` / Web Speech API must **never** be labeled offline without proving operation with all device networking disabled.
-- **Prerequisites before enabling an experiment**:
-  1. Explicit organizer authorization for a licensed quantized on-device Hindi/Hinglish ASR model.
-  2. Explicit opt-in model download with exact megabyte size and device storage disclosure, cached separately from personal data with a one-tap delete control.
-  3. Local recognition produces only an unconfirmed local draft; service rule evaluation still waits for server verification unless a signed, current, permitted offline pack is pinned and audited.
-  4. **Release gate**: Verify with all network interfaces disabled on declared low-cost Android hardware: zero outbound requests, zero retained raw audio, bounded peak RAM, battery measurement, and parity on negations, numbers, durations, and code-switches against online STT.
+## 3. Reindex & Counterfactual Verification Notes
 
-## 4. Experimental Gate for C12 — Document OCR (Deferred)
-
-- **Scope boundary**: The primary citizen journey operates 100% by voice (with accessible typed fallback) and requests zero camera permissions or document uploads.
-- **Prerequisites before enabling an experiment**:
-  1. Explicit organizer authorization, a demonstrated spoken-workflow evidence gap, and a reviewed privacy policy.
-  2. Local on-device crop & redaction hiding names, addresses, ID numbers, and QR codes prior to any OCR pass; zero default cloud image upload.
-  3. Extract candidate document type and printed date/range only — never claim authenticity, identity verification, or continuous residence from a single dated bill.
-  4. Require explicit spoken/button confirmation of extracted candidate dates and immediate buffer zeroing on completion, cancel, or timeout.
-  5. **Release gate**: Adversarial benchmark across blur, glare, folds, mixed Devanagari/Latin scripts, multiple dates, and misleading printed text, demonstrating fewer user steps than asking a single voice question.
+- **Chunk Reindex Reuse (`R09`):** When a reviewed public circular changes, `chunkerAndParser.ts` diffs paragraphs/rows by content hash and `hybridRetriever.ts` re-embeds only changed chunks while invalidating withdrawn guidance.
+- **Delhi Counterfactuals Preserved:** `src/services/delhi/delhi-demo.json` retains SHA-256 `0d399eb35ad1444e1a8a54fb0e930a2c076ae6c7824d1d8f103860cf3987b843`, passing all 36 structured rule cases, 48 spoken scenarios, and 200 C09 adversarial tests alongside the Passport, PAN, and River Library test suites.

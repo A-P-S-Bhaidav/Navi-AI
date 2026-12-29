@@ -173,7 +173,7 @@ export interface CaseState {
   packId: string;
   packVersion: string;
   packChecksum: string;
-  mode: 'demo' | 'approved';
+  mode: 'demo' | 'approved' | 'reviewed' | 'synthetic';
   phase: Phase;
   locale: Locale;
   revision: number;
@@ -255,7 +255,7 @@ export interface ProjectedFactRow {
 export interface CaseProjection {
   packId: string;
   packVersion: string;
-  mode: 'demo' | 'approved';
+  mode: 'demo' | 'approved' | 'reviewed' | 'synthetic';
   isSimulatedProvider: boolean;
   serviceTitleEn: string;
   serviceTitleHi: string;

@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { projectCaseState } from '@/domain/engine';
 import { renderCasePdfBuffer } from '@/print/pdfGenerator';
-import { guardAuthenticatedRoute } from '@/server/apiHelpers';
+import { computeEffectiveProjection, guardAuthenticatedRoute } from '@/server/apiHelpers';
 import { jsonError, logOperationalEvent } from '@/server/security';
 
 export const dynamic = 'force-dynamic';
@@ -62,7 +61,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (ctx.session.state.pending !== null) {
+  const activeUniversalPending =
+    ctx.session.multiTask?.tasks[ctx.session.multiTask.activeTaskId]?.pending ?? null;
+
+  if (ctx.session.state.pending !== null || activeUniversalPending !== null) {
     return jsonError(
       409,
       'PENDING_CONFIRMATION_BLOCKS_EXPORT',
@@ -72,13 +74,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const stateForLocale = parsed.data.locale
-    ? { ...ctx.session.state, locale: parsed.data.locale }
-    : ctx.session.state;
-  const projection = projectCaseState(
+  const recordForLocale = parsed.data.locale
+    ? {
+        ...ctx.session,
+        state: { ...ctx.session.state, locale: parsed.data.locale },
+        multiTask: ctx.session.multiTask
+          ? { ...ctx.session.multiTask, locale: parsed.data.locale }
+          : undefined,
+      }
+    : ctx.session;
+  const projection = computeEffectiveProjection(
+    recordForLocale,
     ctx.packModule,
-    stateForLocale,
-    ctx.config.providerMode === 'fixture',
+    ctx.config,
   );
 
   if (projection.exportBlocked) {

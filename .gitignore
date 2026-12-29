@@ -14,12 +14,14 @@ AGENTS.md
 .env.test.local
 .env.production.local
 
-# Ephemeral test runner caches
+# Ephemeral test runner caches & private QA directories
 test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
 coverage/
+qa-artifacts/
+.data/
 *.tsbuildinfo
 
 # macOS

@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { resolveCitations } from '@/services/sourceResolver';
-import { projectCaseState } from '@/domain/engine';
-import { guardAuthenticatedRoute } from '@/server/apiHelpers';
+import { computeEffectiveProjection, guardAuthenticatedRoute } from '@/server/apiHelpers';
 import { logOperationalEvent } from '@/server/security';
 
 export const dynamic = 'force-dynamic';
@@ -15,10 +14,10 @@ export async function GET(req: NextRequest) {
   if (!guarded.ok) return guarded.response;
 
   const { ctx } = guarded;
-  const projection = projectCaseState(
+  const projection = computeEffectiveProjection(
+    ctx.session,
     ctx.packModule,
-    ctx.session.state,
-    ctx.config.providerMode === 'fixture',
+    ctx.config,
   );
 
   const allSourceIds = new Set<string>(projection.activeSourceIds);

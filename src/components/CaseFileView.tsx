@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useNaviSession } from './NaviContext';
-import { ArrowLeftIcon, ReplayIcon } from './Icons';
+import { ArrowLeftIcon, ExternalLinkIcon, ReplayIcon } from './Icons';
 import type { ResolvedCitation } from '@/services/sourceResolver';
 
 export function CaseFileView() {
@@ -12,7 +12,10 @@ export function CaseFileView() {
     hasActiveSession,
     locale,
     projection,
+    capabilities,
+    multiTaskSummary,
     openSourcePassage,
+    openPortalHandoff,
     replayCurrentAudio,
     downloadCasePdf,
     setAudioExportModalOpen,
@@ -108,9 +111,13 @@ export function CaseFileView() {
         ? isHi
           ? 'कार्यालय स्पष्टीकरण ड्राफ़्ट (Referral Draft)'
           : 'Referral draft for district office'
-        : isHi
-          ? 'अधूरी तैयारी सूची (Incomplete Draft)'
-          : 'Incomplete preparation draft';
+        : projection.currentOutput === 'checklist'
+          ? isHi
+            ? 'दस्तावेज़ तैयारी मसौदा (Checklist Draft)'
+            : 'Document checklist draft'
+          : isHi
+            ? 'अधूरी तैयारी सूची (Incomplete Draft)'
+            : 'Incomplete preparation draft';
 
   const clarifyRows = projection.checklist.filter((r) => r.status === 'clarify');
   const reportedRows = projection.checklist.filter((r) => r.status === 'reported');
@@ -174,7 +181,9 @@ export function CaseFileView() {
               {isHi ? 'आपकी पूरी तैयारी फ़ाइल' : 'Your full preparation file'}
             </h1>
             <p className="paper-sub" style={{ fontWeight: 600 }}>
-              {isHi ? projection.noticeHi : projection.noticeEn}
+              {isHi
+                ? `यह मसौदा है। अभी कुछ भी भेजा नहीं गया है। ${projection.noticeHi}`
+                : `This is a draft. Nothing has been sent. ${projection.noticeEn}`}
             </p>
           </div>
 
@@ -436,6 +445,21 @@ export function CaseFileView() {
                   ? projection.exportBlockedReasonHi
                   : projection.exportBlockedReasonEn}
               </p>
+            )}
+
+            {capabilities.allowPortalGuidance && multiTaskSummary?.portalGuidance && (
+              <button
+                type="button"
+                className="btn-outline-ink"
+                onClick={() => void openPortalHandoff()}
+              >
+                <span>
+                  {isHi
+                    ? 'आधिकारिक वेबसाइट पर आगे बढ़ें'
+                    : 'Continue on the official website'}
+                </span>
+                <ExternalLinkIcon />
+              </button>
             )}
 
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

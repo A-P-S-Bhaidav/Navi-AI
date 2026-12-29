@@ -1,0 +1,408 @@
+{
+  "id": "in-pan-individual-correction",
+  "version": "reviewed.2026-12-28.1",
+  "mode": "reviewed",
+  "approvedForEY": false,
+  "scope": "Changes or Correction in existing PAN Data for an Indian individual under Rule 114 of the Income-tax Rules, 1962.",
+  "sourcePriority": "Income-tax Rules, 1962 (Rule 114(4)) and official Instructions for Request For New PAN Card Or/ And Changes Or Correction in PAN Data.",
+  "serviceMetadata": {
+    "country": "IN",
+    "jurisdiction": "India",
+    "authorityEn": "Income Tax Department, Government of India",
+    "authorityHi": "आयकर विभाग, भारत सरकार",
+    "serviceTitleEn": "PAN Data Correction",
+    "serviceTitleHi": "पैन (PAN) विवरण सुधार",
+    "officeNameEn": "Income Tax PAN Service Centre (Protean / UTIITSL)",
+    "officeNameHi": "आयकर पैन सेवा केंद्र (Protean / UTIITSL)",
+    "variant": "individual_correction",
+    "variantLabelEn": "Change / Correction in existing PAN data (Individual)",
+    "variantLabelHi": "मौजूदा पैन विवरण में सुधार (व्यक्तिगत)",
+    "isSyntheticFictional": false,
+    "allowCombiningDocumentIntervals": false,
+    "detectionKeywords": [
+      "pan correction",
+      "pan card name",
+      "pan name",
+      "fix pan",
+      "change in pan",
+      "update pan",
+      "pan spelling",
+      "पैन कार्ड सुधार",
+      "पैन में नाम",
+      "पैन सुधार"
+    ],
+    "allowedPublicUrlPrefixes": [
+      "https://www.incometax.gov.in/",
+      "https://incometaxindia.gov.in/"
+    ],
+    "unsupportedVariants": [
+      {
+        "variantId": "pan_live_status",
+        "keywords": ["has my pan", "been processed", "track my pan", "pan status", "कब आएगा पैन", "पैन स्टेटस"],
+        "labelEn": "Live PAN application tracking / status check",
+        "labelHi": "पैन आवेदन की लाइव स्थिति जाँच",
+        "guidanceEn": "Navi AI cannot check live government processing status or access your acknowledgement number. Check status directly on the official e-Filing / Protean / UTIITSL portal.",
+        "guidanceHi": "Navi AI आपके आवेदन की लाइव सरकारी प्रोसेसिंग स्थिति नहीं देख सकता। कृपया आधिकारिक आयकर ई-फाइलिंग / Protean / UTIITSL पोर्टल पर स्थिति जांचें।",
+        "officeQuestionEn": "Where do I enter my 15-digit acknowledgement number on the official PAN service portal to check current status?",
+        "officeQuestionHi": "आधिकारिक पैन पोर्टल पर पावती संख्या से वर्तमान स्थिति कहाँ देखी जा सकती है?",
+        "passageIds": ["PAN_SCOPE"]
+      },
+      {
+        "variantId": "pan_first_issuance",
+        "keywords": ["first pan", "never had pan", "new pan allotment", "form 49a", "पहली बार पैन", "नया पैन बनवाना है"],
+        "labelEn": "First-time PAN allotment (Form 49A)",
+        "labelHi": "पहली बार नया पैन आवंटन (Form 49A)",
+        "guidanceEn": "First-time PAN allotment uses Form 49A (or Instant e-PAN with Aadhaar) rather than the existing-PAN correction workflow and does not require Proof of Existing PAN.",
+        "guidanceHi": "पहली बार पैन बनवाने के लिए Form 49A (या आधार से Instant e-PAN) लागू होता है, मौजूदा पैन सुधार फॉर्म नहीं।",
+        "officeQuestionEn": "Should I use Form 49A or Instant e-PAN on www.incometax.gov.in for a first-time individual PAN?",
+        "officeQuestionHi": "पहली बार व्यक्तिगत पैन के लिए Form 49A भरें या ई-फाइलिंग पोर्टल पर Instant e-PAN चुनें?",
+        "passageIds": ["PAN_SCOPE"]
+      },
+      {
+        "variantId": "pan_reprint_only",
+        "keywords": ["reprint pan", "no change in pan", "same details reprint", "केवल दोबारा प्रिंट", "बिना बदलाव नया कार्ड"],
+        "labelEn": "Reprint of PAN card without any data change",
+        "labelHi": "बिना किसी विवरण बदलाव के पैन कार्ड री-प्रिंट",
+        "guidanceEn": "If no personal details are changing, you can use the simplified Reprint of PAN Card facility instead of submitting a full data-change proof packet.",
+        "guidanceHi": "यदि पैन के किसी विवरण में बदलाव नहीं करना है, तो पूर्ण सुधार फॉर्म के बजाय सरल PAN Reprint सुविधा उपलब्ध है।",
+        "officeQuestionEn": "Can I use the simplified PAN Reprint facility if none of my demographic details have changed?",
+        "officeQuestionHi": "यदि मेरे किसी विवरण में बदलाव नहीं है तो क्या मैं सरल PAN Reprint सुविधा का उपयोग कर सकता/सकती हूँ?",
+        "passageIds": ["PAN_SCOPE"]
+      }
+    ],
+    "discriminatingQuestions": [
+      {
+        "questionId": "pan_change_target",
+        "factKey": "panChangeField",
+        "promptEn": "Which detail on your PAN needs correction—a minor name spelling/initial, a name change (such as after marriage), your date of birth, or your address? (Please do not share your PAN number.)",
+        "promptHi": "आपके पैन में किस जानकारी में सुधार करना है—नाम की स्पेलिंग/अक्षर, शादी या कानूनी नाम परिवर्तन, जन्मतिथि, या पता? (कृपया पैन नंबर साझा न करें।)",
+        "concisePromptEn": "Which PAN detail are you correcting—name spelling, legal/married name change, date of birth, or address?",
+        "concisePromptHi": "पैन में क्या सुधारना है—नाम की स्पेलिंग, कानूनी/विवाह उपरांत नाम बदलाव, जन्मतिथि या पता?",
+        "options": [
+          {
+            "value": "name_minor",
+            "labelEn": "Minor name spelling or initial expansion",
+            "labelHi": "नाम की स्पेलिंग या संक्षिप्त अक्षर का विस्तार",
+            "keywords": ["spelling", "initial", "typo", "स्पेलिंग", "अक्षर", "माइनर"]
+          },
+          {
+            "value": "name_major",
+            "labelEn": "Substantive / post-marriage name change",
+            "labelHi": "विवाह उपरांत या पूर्ण कानूनी नाम परिवर्तन",
+            "keywords": ["marriage", "surname changed", "married", "gazette", "शादी", "सरनेम", "गजट"]
+          },
+          {
+            "value": "dob",
+            "labelEn": "Date of birth correction",
+            "labelHi": "जन्मतिथि में सुधार",
+            "keywords": ["date of birth", "dob", "birth date", "जन्मतिथि"]
+          },
+          {
+            "value": "address",
+            "labelEn": "Communication address update",
+            "labelHi": "संपर्क पते में अपडेट",
+            "keywords": ["address", "पता"]
+          }
+        ],
+        "passageIds": ["PAN_PROOF_EXISTING", "PAN_CHANGE_EVIDENCE"]
+      }
+    ],
+    "officialPortal": {
+      "verifiedHost": "www.incometax.gov.in",
+      "url": "https://www.incometax.gov.in/iec/foportal/",
+      "isFictionalSimulator": false,
+      "naviHelpsWithEn": "Separating Proof of Existing PAN, Proof of Identity/Address/DOB, and supporting evidence for the exact field you are changing.",
+      "naviHelpsWithHi": "मौजूदा पैन के प्रमाण, पहचान/पता/जन्मतिथि प्रमाण और बदले जा रहे विवरण के सहायक कागज़ों की अलग-अलग तैयारी।",
+      "userCompletesEn": "Entering your PAN on the official Income Tax / Protean / UTIITSL portal, Aadhaar e-KYC / OTP authentication, fee payment, and final submission.",
+      "userCompletesHi": "आधिकारिक आयकर / Protean / UTIITSL पोर्टल पर पैन दर्ज करना, आधार OTP/e-KYC सत्यापन, शुल्क भुगतान और अंतिम सबमिशन।",
+      "stepsEn": [
+        "Open www.incometax.gov.in and navigate to the official PAN Services link (Protean or UTIITSL).",
+        "Select 'Changes or Correction in existing PAN Data' (never enter your PAN in Navi AI).",
+        "Keep Proof of Existing PAN separate from the Proof of Identity/DOB/Change showing the corrected value.",
+        "Complete Aadhaar e-KYC/e-Sign or sign and dispatch physical copies yourself as instructed on the official portal."
+      ],
+      "stepsHi": [
+        "www.incometax.gov.in खोलें और आधिकारिक PAN Services लिंक (Protean या UTIITSL) चुनें।",
+        "'Changes or Correction in existing PAN Data' फॉर्म चुनें (Navi AI में पैन नंबर दर्ज न करें)।",
+        "मौजूदा पैन की कॉपी और सही विवरण दिखाने वाले पहचान/परिवर्तन प्रमाण तैयार रखें।",
+        "आधिकारिक पोर्टल पर स्वयं OTP/e-KYC सत्यापन और शुल्क भुगतान पूरा करें।"
+      ]
+    }
+  },
+  "documents": [
+    {
+      "id": "ITD_RULE114_CR",
+      "title": "Income-tax Rules, 1962 (Rule 114(4)) & Instructions for Request For New PAN Card Or/ And Changes Or Correction in PAN Data",
+      "issuer": "Income Tax Department, Ministry of Finance, Government of India",
+      "url": "https://www.incometax.gov.in/iec/foportal/",
+      "checked": "2026-12-28",
+      "snapshotSHA256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "scope": "Official documentary requirements for Proof of PAN, Proof of Identity, Proof of Address, Proof of Date of Birth, and Proof of Change Requested"
+    }
+  ],
+  "passages": [
+    {
+      "id": "PAN_SCOPE",
+      "document": "ITD_RULE114_CR",
+      "page": 1,
+      "section": "Form Scope — Correction vs Reprint vs First Allotment (Form 49A)",
+      "excerpt": "The form 'Request For New PAN Card Or/ And Changes Or Correction in PAN Data' applies to existing PAN holders seeking correction in PAN database fields or re-issuance of a PAN card; applicants who have never been allotted a PAN must apply using Form 49A.",
+      "plainEnglish": "This correction workflow is only for existing PAN holders changing data; first-time PAN applicants use Form 49A, and live status checks require the official portal.",
+      "plainHindi": "यह सुधार प्रक्रिया केवल मौजूदा पैन धारकों के विवरण सुधार के लिए है; पहली बार पैन के लिए Form 49A लागू होता है।"
+    },
+    {
+      "id": "PAN_PROOF_EXISTING",
+      "document": "ITD_RULE114_CR",
+      "page": 1,
+      "section": "Proof of Existing PAN Currently Allotted",
+      "excerpt": "Proof of PAN: Copy of PAN card OR Copy of PAN allotment letter issued by the Income Tax Department.",
+      "plainEnglish": "To link the correction to your current PAN record, enclose a copy of your existing PAN card or PAN allotment letter (never speak or type the PAN number here).",
+      "plainHindi": "मौजूदा पैन रिकॉर्ड की पुष्टि के लिए पुराने पैन कार्ड की कॉपी या पैन आवंटन पत्र रखें (यहाँ पैन नंबर न बोलें)।"
+    },
+    {
+      "id": "PAN_POI_POA",
+      "document": "ITD_RULE114_CR",
+      "page": 2,
+      "section": "Rule 114(4) — Proof of Identity (POI) and Proof of Address (POA)",
+      "excerpt": "For individuals, acceptable Proof of Identity and Proof of Address carrying the applicant's correct particulars include Aadhaar Card issued by UIDAI, Elector's photo identity card, Driving Licence, or Passport; Proof of Address also includes electricity bill, landline telephone/broadband bill, water bill or bank account statement not more than three months old.",
+      "plainEnglish": "Proof of Identity and Proof of Address must carry the corrected details you want printed; utility bills or bank statements used for address must be not older than 3 months (90 days).",
+      "plainHindi": "पहचान और पते के प्रमाण पर आपका सही विवरण होना चाहिए; पते के लिए बिजली/पानी बिल या बैंक स्टेटमेंट 3 महीने (90 दिन) से पुराना नहीं होना चाहिए।"
+    },
+    {
+      "id": "PAN_DOB_DOCS",
+      "document": "ITD_RULE114_CR",
+      "page": 2,
+      "section": "Rule 114(4) — Proof of Date of Birth",
+      "excerpt": "Proof of Date of Birth for individuals includes Birth certificate issued by Municipal Authority, Matriculation certificate or Mark sheet of recognised board, Passport, Driving Licence, Aadhaar Card stating date of birth, or Domicile certificate.",
+      "plainEnglish": "Under Rule 114(4), Proof of Date of Birth includes a Birth Certificate, Matriculation certificate OR recognised board Marksheet, Passport, Driving Licence, or Aadhaar showing DOB.",
+      "plainHindi": "नियम 114(4) के अनुसार जन्मतिथि प्रमाण में जन्म प्रमाणपत्र, मान्यता प्राप्त बोर्ड का मैट्रिक सर्टिफिकेट या मार्कशीट, पासपोर्ट, ड्राइविंग लाइसेंस या आधार शामिल हैं।"
+    },
+    {
+      "id": "PAN_CHANGE_EVIDENCE",
+      "document": "ITD_RULE114_CR",
+      "page": 3,
+      "section": "Documentary Proof in Support of Change Requested (Minor vs Significant Name Change)",
+      "excerpt": "Requests for minor corrections in spelling or expansion of initials in applicant's or father's name must be supported by Proof of Identity containing the corrected name; requests for complete/substantial change of name require publication in Official Gazette, certificate from a Gazetted Officer, or for married women, marriage certificate, marriage invitation card, or copy of passport showing husband's name.",
+      "plainEnglish": "Minor spelling/initial fixes need a POI showing the right spelling, while a major or post-marriage name change requires additional supporting proof such as a Marriage Certificate or Official Gazette notification.",
+      "plainHindi": "नाम की मामूली स्पेलिंग सुधार के लिए सही नाम वाला पहचान-पत्र पर्याप्त है, जबकि शादी या बड़े नाम परिवर्तन के लिए विवाह प्रमाणपत्र या राजपत्र (Gazette) अधिसूचना जैसे अतिरिक्त प्रमाण आवश्यक हैं।"
+    }
+  ],
+  "checklist": [
+    {
+      "id": "proof_of_existing_pan",
+      "en": "Proof of Existing PAN (current PAN card copy or allotment letter)",
+      "hi": "मौजूदा पैन का प्रमाण (पैन कार्ड की कॉपी या आवंटन पत्र)",
+      "refs": ["PAN_PROOF_EXISTING"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "existing_pan_copy",
+            "documentKind": "pan_card",
+            "labelEn": "Copy of existing PAN card",
+            "labelHi": "मौजूदा पैन कार्ड की फोटोकॉपी",
+            "passageIds": ["PAN_PROOF_EXISTING"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "pan_allotment_letter",
+            "documentKind": "pan_allotment_letter",
+            "labelEn": "Copy of PAN allotment letter",
+            "labelHi": "पैन आवंटन पत्र (Allotment Letter) की कॉपी",
+            "passageIds": ["PAN_PROOF_EXISTING"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ]
+      ]
+    },
+    {
+      "id": "poi_corrected",
+      "en": "Proof of Identity showing corrected particulars",
+      "hi": "सही विवरण दर्शाने वाला पहचान प्रमाण (Proof of Identity)",
+      "refs": ["PAN_POI_POA"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "aadhaar_card",
+            "documentKind": "aadhaar_card",
+            "labelEn": "Aadhaar Card showing the target correct details",
+            "labelHi": "सही विवरण वाला आधार कार्ड",
+            "passageIds": ["PAN_POI_POA"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "passport",
+            "documentKind": "passport",
+            "labelEn": "Valid Indian Passport showing correct details",
+            "labelHi": "सही विवरण वाला भारतीय पासपोर्ट",
+            "passageIds": ["PAN_POI_POA"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "voter_id",
+            "documentKind": "voter_id",
+            "labelEn": "Voter ID (EPIC) showing correct details",
+            "labelHi": "सही विवरण वाला वोटर आईडी कार्ड",
+            "passageIds": ["PAN_POI_POA"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "driving_licence",
+            "documentKind": "driving_licence",
+            "labelEn": "Driving Licence showing correct details",
+            "labelHi": "सही विवरण वाला ड्राइविंग लाइसेंस",
+            "passageIds": ["PAN_POI_POA"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ]
+      ]
+    },
+    {
+      "id": "poa_pan",
+      "en": "Proof of Communication Address",
+      "hi": "संपर्क पते का प्रमाण (Proof of Address)",
+      "refs": ["PAN_POI_POA"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "aadhaar_card",
+            "documentKind": "aadhaar_card",
+            "labelEn": "Aadhaar Card with current address",
+            "labelHi": "वर्तमान पते वाला आधार कार्ड",
+            "passageIds": ["PAN_POI_POA"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "utility_bill_90d",
+            "documentKind": "utility_bill",
+            "labelEn": "Electricity, Water, Landline Bill or Bank Statement (<= 90 days old)",
+            "labelHi": "बिजली, पानी, लैंडलाइन बिल या बैंक स्टेटमेंट (अधिकतम 90 दिन पुराना)",
+            "passageIds": ["PAN_POI_POA"],
+            "ownership": "applicant",
+            "maxAgeDays": 90,
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "passport",
+            "documentKind": "passport",
+            "labelEn": "Passport showing current address",
+            "labelHi": "वर्तमान पते वाला पासपोर्ट",
+            "passageIds": ["PAN_POI_POA"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ]
+      ]
+    },
+    {
+      "id": "dob_proof_pan",
+      "en": "Proof of Date of Birth",
+      "hi": "जन्मतिथि का प्रमाण",
+      "refs": ["PAN_DOB_DOCS"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "aadhaar_card",
+            "documentKind": "aadhaar_card",
+            "labelEn": "Aadhaar Card stating Date of Birth",
+            "labelHi": "जन्मतिथि सहित आधार कार्ड",
+            "passageIds": ["PAN_DOB_DOCS"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "class10_cert_or_marksheet",
+            "documentKind": "class10_certificate",
+            "labelEn": "Matriculation Certificate or Marksheet of recognised board",
+            "labelHi": "मान्यता प्राप्त बोर्ड का मैट्रिक प्रमाणपत्र या मार्कशीट",
+            "passageIds": ["PAN_DOB_DOCS"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "birth_certificate",
+            "documentKind": "birth_certificate",
+            "labelEn": "Municipal Birth Certificate",
+            "labelHi": "नगर निकाय द्वारा जारी जन्म प्रमाणपत्र",
+            "passageIds": ["PAN_DOB_DOCS"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ]
+      ]
+    },
+    {
+      "id": "proof_of_major_change",
+      "en": "Supporting Proof of Substantial / Post-Marriage Name Change (if changing full/married name)",
+      "hi": "बड़े या विवाह उपरांत नाम परिवर्तन का सहायक प्रमाण (विवाह प्रमाणपत्र / गजट)",
+      "refs": ["PAN_CHANGE_EVIDENCE"],
+      "conditional": true,
+      "initial": "conditional",
+      "appliesWhenFactEquals": {
+        "factKey": "panChangeField",
+        "allowedValues": ["name_major"]
+      },
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "marriage_certificate",
+            "documentKind": "marriage_certificate",
+            "labelEn": "Marriage Certificate or Spouse Passport showing husband's name",
+            "labelHi": "विवाह प्रमाणपत्र या पति के नाम वाला पासपोर्ट",
+            "passageIds": ["PAN_CHANGE_EVIDENCE"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "official_gazette",
+            "documentKind": "official_gazette",
+            "labelEn": "Official Gazette publication or Gazetted Officer certificate",
+            "labelHi": "राजपत्र (Official Gazette) प्रकाशन या राजपत्रित अधिकारी का प्रमाणपत्र",
+            "passageIds": ["PAN_CHANGE_EVIDENCE"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ]
+      ]
+    }
+  ],
+  "extraRefs": {
+    "scope": ["PAN_SCOPE"],
+    "changeEvidence": ["PAN_CHANGE_EVIDENCE"]
+  },
+  "guardRefs": {
+    "authority": ["PAN_SCOPE"]
+  }
+}

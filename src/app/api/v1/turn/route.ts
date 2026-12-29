@@ -1,7 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { applyExtractedTurn, projectCaseState } from '@/domain/engine';
+import {
+  createMultiTaskContainer,
+  processUniversalServiceTurn,
+} from '@/domain/multiTaskEngine';
+import { screenAndRedactTranscript } from '@/domain/redaction';
+import { HybridKnowledgeRetriever } from '@/knowledge/hybridRetriever';
 import { inspectAndValidateAudioBuffer } from '@/providers/wav';
+import {
+  trimWavSilenceConservatively,
+  validateAuthoritativeAudioForPaidStt,
+  verifyTrimPreservesSoftSpeechOnset,
+} from '@/providers/vad';
+import { getActiveProviderBudgetService } from '@/server/budget';
 import {
   extractStructuredTurn,
   ProviderOperationError,
@@ -183,8 +195,62 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      audioMime = inspection.detectedMime;
-      audioDurationSec = inspection.estimatedDurationSeconds ?? 3;
+      if (
+        ctx.config.providerMode === 'live' &&
+        !ctx.config.gates.paidProviderKillSwitch &&
+        ctx.config.gates.enablePaidSarvam
+      ) {
+        const authVal = validateAuthoritativeAudioForPaidStt({
+          buffer: audioBuffer,
+          maxBytes: ctx.config.limits.maxAudioBytesPerTurn,
+          maxSeconds: ctx.config.limits.maxAudioSecondsPerTurn,
+        });
+        if (!authVal.ok || !authVal.detectedMime || !authVal.conservativeBillableSeconds) {
+          const st =
+            authVal.errorCode === 'PAYLOAD_TOO_LARGE' ||
+            authVal.errorCode === 'DURATION_LIMIT_EXCEEDED'
+              ? 413
+              : authVal.errorCode === 'UNSUPPORTED_CODEC'
+                ? 415
+                : 400;
+          return jsonError(
+            st,
+            authVal.errorCode ?? 'INVALID_AUDIO',
+            'Audio duration or codec could not be verified within turn limits.',
+            ctx.requestId,
+            { retryable: false },
+          );
+        }
+        audioMime = authVal.detectedMime;
+        audioDurationSec = authVal.conservativeBillableSeconds;
+      } else {
+        audioMime = inspection.detectedMime;
+        audioDurationSec = inspection.estimatedDurationSeconds ?? 1;
+      }
+
+      // Conservative WAV silence trimming with negation-clipping safety fallback (Section 10.4.C & COST24)
+      if (audioMime === 'audio/wav') {
+        try {
+          const trimmed = trimWavSilenceConservatively(audioBuffer);
+          if (trimmed.isEmptyOrSilent) {
+            return jsonError(
+              400,
+              'SILENT_OR_EMPTY_AUDIO',
+              'No speech was detected in that recording. Please try speaking again or type your answer.',
+              ctx.requestId,
+              { retryable: false },
+            );
+          }
+          const quality = verifyTrimPreservesSoftSpeechOnset(audioBuffer, trimmed);
+          if (quality.passed) {
+            audioBuffer = trimmed.trimmedWavBuffer;
+            audioDurationSec = trimmed.trimmedDurationSeconds;
+          }
+        } catch {
+          // Non-16bit-mono WAV variants retain original validated buffer safely
+        }
+      }
+
       fingerprint = computePayloadFingerprint(
         Buffer.concat([Buffer.from(`audio:${baseRevision}:`), audioBuffer]),
       );
@@ -289,6 +355,49 @@ export async function POST(req: NextRequest) {
     let turnCostInr = 0;
 
     if (!isJson) {
+      const budget = getActiveProviderBudgetService(ctx.config);
+      const isPaidStt =
+        ctx.config.providerMode === 'live' &&
+        !ctx.config.gates.paidProviderKillSwitch &&
+        ctx.config.gates.enablePaidSarvam &&
+        !fixtureClipId;
+      const sttOpId = `stt_${ctx.sessionHash.slice(0, 12)}_${clientRequestId}`;
+
+      if (isPaidStt) {
+        const resv = await budget.reserve({
+          operationId: sttOpId,
+          payloadFingerprint: fingerprint,
+          vendor: 'sarvam',
+          feature: 'stt',
+          caseBudgetHandle: ctx.sessionHash,
+          sarvamUnits: { sttSeconds: audioDurationSec },
+        });
+        if (!resv.admitted) {
+          return jsonError(
+            429,
+            resv.denialReason ?? 'SARVAM_BUDGET_CAP_REACHED',
+            resv.freeFallbackHint ?? 'Voice budget reached; continue using "Type instead".',
+            ctx.requestId,
+            { retryable: false },
+          );
+        }
+        const pre = await budget.confirmDispatchOrCancel(sttOpId, {
+          killSwitchActive: ctx.config.gates.paidProviderKillSwitch,
+          paidFeatureEnabled: ctx.config.gates.enablePaidSarvam,
+          sessionAuthorized: true,
+          revisionCurrent: ctx.session.state.revision === baseRevision,
+        });
+        if (!pre.proceed) {
+          return jsonError(
+            503,
+            pre.reason ?? 'STT_CANCELLED',
+            'Voice recognition paused before dispatch. Continue via typed input.',
+            ctx.requestId,
+            { retryable: false },
+          );
+        }
+      }
+
       const sttRes = await transcribeAudioTurn(ctx.config, {
         audioBuffer: audioBuffer ?? Buffer.alloc(0),
         mimeType: audioMime || 'audio/wav',
@@ -296,12 +405,119 @@ export async function POST(req: NextRequest) {
         fixtureClipId,
         signal: deadlineController.signal,
       });
+      if (isPaidStt) {
+        await budget.settle(sttOpId, {
+          sarvamUnits: { sttSeconds: audioDurationSec },
+          deliveredToUser: true,
+        });
+      }
       // Immediately release audio buffer reference after STT completes (never persist raw clips!)
       audioBuffer = null;
       rawTranscript = sttRes.transcript;
       speechAlternativesYears = sttRes.speechAlternativesYears;
       multiSpeakerConflict = sttRes.multiSpeakerConflict;
       turnCostInr += sttRes.estimatedCostInr;
+    }
+
+    // Multi-service general/simulation routing (Passport, PAN, River Library, or 4th+ packs)
+    const activeUnivTask = ctx.session.multiTask
+      ? ctx.session.multiTask.tasks[ctx.session.multiTask.activeTaskId]
+      : undefined;
+    const detectedMultiService =
+      ctx.capabilities.allowMultiService && ctx.registry && !fixtureClipId
+        ? ctx.registry.detectServiceFromUtterance(rawTranscript)
+        : null;
+
+    const shouldUseUniversalMultiService =
+      ctx.capabilities.allowMultiService &&
+      ctx.registry &&
+      !fixtureClipId &&
+      ((activeUnivTask?.serviceKey &&
+        activeUnivTask.serviceKey.serviceId !== 'delhi-wcd-widow-new') ||
+        (detectedMultiService &&
+          detectedMultiService.serviceKey.serviceId !== 'delhi-wcd-widow-new'));
+
+    if (shouldUseUniversalMultiService && ctx.registry) {
+      const retriever = new HybridKnowledgeRetriever({
+        allowSyntheticMock: ctx.capabilities.allowSyntheticFictionalPacks,
+      });
+      for (const m of ctx.registry.listAvailableServices()) {
+        retriever.indexLoadedServiceModule(m);
+      }
+
+      const baseContainer =
+        ctx.session.multiTask ?? createMultiTaskContainer(ctx.session.state.locale);
+      const updatedContainer = processUniversalServiceTurn({
+        container: baseContainer,
+        registry: ctx.registry,
+        retriever,
+        rawUtterance: rawTranscript,
+      });
+
+      const nowActiveTask = updatedContainer.tasks[updatedContainer.activeTaskId]!;
+      const resolvedMod = nowActiveTask.serviceKey
+        ? ctx.registry.resolve({ serviceId: nowActiveTask.serviceKey.serviceId }) ?? ctx.packModule
+        : ctx.packModule;
+
+      const redacted = screenAndRedactTranscript(rawTranscript);
+      const nextRev = ctx.session.state.revision + 1;
+      const updatedState = {
+        ...ctx.session.state,
+        packId: resolvedMod.pack.id,
+        packVersion: resolvedMod.pack.version,
+        packChecksum: resolvedMod.checksum,
+        mode: resolvedMod.pack.mode,
+        revision: nextRev,
+        responseId: nowActiveTask.responseId,
+        lastMaskedUtterance: redacted.sanitizedText,
+      };
+
+      const updatedRecord: StoredSessionRecord = {
+        ...ctx.session,
+        state: updatedState,
+        multiTask: updatedContainer,
+        usage: {
+          cumulativeAudioSeconds: ctx.session.usage.cumulativeAudioSeconds + audioDurationSec,
+          cumulativeTtsChars: ctx.session.usage.cumulativeTtsChars,
+          cumulativeModelTokens: ctx.session.usage.cumulativeModelTokens,
+          estimatedSpendInr: ctx.session.usage.estimatedSpendInr + turnCostInr,
+        },
+      };
+
+      const proj = registerPermittedResponse(updatedRecord, resolvedMod, ctx.config);
+      await ctx.store.saveSessionCAS(ctx.sessionHash, baseRevision, updatedRecord);
+      if (turnCostInr > 0) {
+        await ctx.store.recordDailySpend(turnCostInr);
+      }
+
+      const responseObj = buildClientSessionPayload(
+        updatedRecord,
+        resolvedMod,
+        ctx.config,
+        ctx.csrfToken,
+        {
+          sanitizedTranscript: redacted.sanitizedText,
+          spokenText:
+            proj.locale === 'hi' ? proj.conciseSpokenReplyHi : proj.conciseSpokenReplyEn,
+          sourceIds: proj.activeSourceIds,
+        },
+      );
+      const responseJson = JSON.stringify(responseObj);
+      await ctx.store.setIdempotency(ctx.sessionHash, clientRequestId, {
+        fingerprint,
+        statusCode: 200,
+        responseJson,
+        createdAtMs: Date.now(),
+      });
+
+      return new NextResponse(responseJson, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+          'X-Request-Id': ctx.requestId,
+        },
+      });
     }
 
     const prevProj = projectCaseState(

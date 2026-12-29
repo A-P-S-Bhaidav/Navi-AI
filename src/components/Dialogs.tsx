@@ -3,6 +3,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useNaviSession } from './NaviContext';
 import { CloseIcon } from './Icons';
+import { DocumentReviewSheet } from './DocumentReviewSheet';
+import { PortalHandoffSheet } from './PortalHandoffSheet';
 
 function useSyncedModalDialog(open: boolean, onDismiss: () => void) {
   const ref = useRef<HTMLDialogElement | null>(null);
@@ -114,12 +116,12 @@ export function GlobalDialogs() {
             </li>
             <li>
               {isHi
-                ? 'कच्ची ऑडियो क्लिप प्रोसेस होते ही तुरंत हटा दी जाती है। अस्थायी सत्र 20 मिनट की निष्क्रियता (अधिकतम 60 मिनट) में समाप्त हो जाता है।'
-                : 'Raw audio clips are discarded immediately after transcription. Your temporary session expires after 20 minutes idle (60 minutes max).'}
+                ? 'कच्ची ऑडियो क्लिप और दस्तावेज़ बाइट्स प्रोसेस होते ही तुरंत हटा दिए जाते हैं। अस्थायी सत्र 10 मिनट की निष्क्रियता (अधिकतम 60 मिनट) में समाप्त हो जाता है।'
+                : 'Raw audio clips and file bytes are discarded immediately after processing. Your temporary session expires after 10 minutes idle (60 minutes max).'}
             </li>
             <li>
               {isHi
-                ? 'आप किसी भी समय "फिर से शुरू करें" चुनकर सत्र की सारी जानकारी तुरंत मिटा सकती हैं।'
+                ? 'आप किसी भी समय "फिर से शुरू करें" चुनकर सत्र की सारी जानकारी तुरंत मिटा सकते हैं।'
                 : 'You can stop recording or erase your session at any time using "Start over".'}
             </li>
           </ul>
@@ -193,7 +195,7 @@ export function GlobalDialogs() {
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ink-border)' }}>
                 <td style={{ padding: '0.45rem 0' }}>{isHi ? 'सत्र की तैयारी स्थिति' : 'Session checklist state'}</td>
-                <td style={{ padding: '0.45rem 0' }}>{isHi ? '20 मिनट निष्क्रिय / 60 मिनट अधिकतम' : '20m idle / 60m max TTL'}</td>
+                <td style={{ padding: '0.45rem 0' }}>{isHi ? '10 मिनट निष्क्रिय / 60 मिनट अधिकतम' : '10m idle / 60m max TTL'}</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ink-border)' }}>
                 <td style={{ padding: '0.45rem 0' }}>{isHi ? 'ब्राउज़र स्टोरेज' : 'Browser localStorage'}</td>
@@ -509,6 +511,8 @@ export function GlobalDialogs() {
           </>
         )}
       </dialog>
+      <DocumentReviewSheet />
+      <PortalHandoffSheet />
     </>
   );
 }

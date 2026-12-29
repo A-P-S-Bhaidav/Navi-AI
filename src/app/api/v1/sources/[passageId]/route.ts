@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { resolveCitation } from '@/services/sourceResolver';
-import { projectCaseState } from '@/domain/engine';
-import { guardAuthenticatedRoute } from '@/server/apiHelpers';
+import { computeEffectiveProjection, guardAuthenticatedRoute } from '@/server/apiHelpers';
 import { jsonError, logOperationalEvent } from '@/server/security';
 
 export const dynamic = 'force-dynamic';
@@ -43,10 +42,10 @@ export async function GET(
   }
 
   // Also attach active conflict pair when passage is part of an active C05 boundary conflict
-  const projection = projectCaseState(
+  const projection = computeEffectiveProjection(
+    ctx.session,
     ctx.packModule,
-    ctx.session.state,
-    ctx.config.providerMode === 'fixture',
+    ctx.config,
   );
 
   let conflictPartner = null;

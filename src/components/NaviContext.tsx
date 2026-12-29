@@ -9,7 +9,14 @@ import React, {
   useState,
 } from 'react';
 import type { CaseProjection, Locale } from '@/domain/types';
+import type { CompactSpeechPlan } from '@/domain/speechPlan';
 import type { ResolvedCitation } from '@/services/sourceResolver';
+import type {
+  ClassifiedDocumentKind,
+  ExtractedDocumentCandidate,
+  NameDiscrepancyWarning,
+} from '@/documents/documentReader';
+import type { PortalGuidanceView } from '@/portal/portalAdapter';
 
 export interface SimulatedClipOption {
   id: string;
@@ -31,13 +38,78 @@ export interface SourceInspectionData {
   conflictPartner: ResolvedCitation | null;
 }
 
+export interface ClientCapabilities {
+  allowMultiService: boolean;
+  allowLocalDocumentReview: boolean;
+  allowPortalGuidance: boolean;
+  allowExtensionPairing: boolean;
+  allowPracticePortalSimulator: boolean;
+}
+
+export interface AvailableServiceItem {
+  serviceId: string;
+  version: string;
+  titleEn: string;
+  titleHi: string;
+  variantLabelEn: string;
+  variantLabelHi: string;
+  isSyntheticFictional: boolean;
+}
+
+export interface ClientLifecycleInfo {
+  remainingIdleMs: number;
+  remainingAbsoluteMs: number;
+  shouldShowOneMinuteIdleWarning: boolean;
+}
+
+export interface ClientMultiTaskSummary {
+  activeTaskId: string;
+  parentTaskId: string | null;
+  coverageLevel: 'supported_preparation' | 'cited_information';
+  intent: string;
+  pendingCrossTaskConsentItems: string[];
+  portalGuidance: {
+    verifiedHost: string;
+    officialUrl: string;
+    assistanceLevel: string;
+  } | null;
+}
+
+export interface ClientReviewedDocument {
+  documentId: string;
+  fileName: string;
+  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg';
+  pageCount: number;
+  duplicateOfDocumentId: string | null;
+  digitalPagesParsed: number[];
+  ocrPagesProcessed: number[];
+  failedPages: number[];
+  paidCallsDispatched: number;
+  candidates: Array<Omit<ExtractedDocumentCandidate, 'holderNameComparisonValue'>>;
+  discrepancies: NameDiscrepancyWarning[];
+}
+
+export type AudioInteractionMode = 'typed_silent' | 'voice_enabled';
+
 interface NaviSessionContextValue {
   initialized: boolean;
+  serviceUnavailableError: { code: string; message: string } | null;
   hasActiveSession: boolean;
   locale: Locale;
   csrfToken: string | null;
   projection: CaseProjection | null;
+  speechPlan: CompactSpeechPlan | null;
+  deploymentPolicy: 'competition' | 'general' | 'simulation';
+  capabilities: ClientCapabilities;
+  isSimulatedProvider: boolean;
+  isDemoPack: boolean;
+  availableServices: AvailableServiceItem[];
+  multiTaskSummary: ClientMultiTaskSummary | null;
+  lifecycle: ClientLifecycleInfo | null;
+  idleRemainingSeconds: number | null;
+  idleWarningVisible: boolean;
   simulatedClips: SimulatedClipOption[];
+  audioMode: AudioInteractionMode;
   isRecording: boolean;
   recordingSeconds: number;
   analyserLevels: number[];
@@ -52,13 +124,20 @@ interface NaviSessionContextValue {
   privacyModalOpen: boolean;
   clearModalOpen: boolean;
   audioExportModalOpen: boolean;
+  docSheetOpen: boolean;
+  portalSheetOpen: boolean;
+  activeDocuments: ClientReviewedDocument[];
+  isUploadingDocument: boolean;
+  portalGuidance: PortalGuidanceView | null;
   activeSourceModal: SourceInspectionData | null;
   liveAnnouncement: string;
   setPrivacyModalOpen: (v: boolean) => void;
   setClearModalOpen: (v: boolean) => void;
   setAudioExportModalOpen: (v: boolean) => void;
+  setDocSheetOpen: (v: boolean) => void;
+  setPortalSheetOpen: (v: boolean) => void;
   closeSourceModal: () => void;
-  requestConsentOrRun: (intentAfterConsent?: 'mic' | 'session_only') => Promise<void>;
+  requestConsentOrRun: (intentAfterConsent?: 'mic' | 'session_only' | 'document') => Promise<void>;
   acceptConsentAndStart: () => Promise<void>;
   cancelConsentModal: () => void;
   startMicrophoneCapture: () => Promise<void>;
@@ -81,15 +160,45 @@ interface NaviSessionContextValue {
       | { action: 'referral' }
       | { action: 'teach_back_skip' }
       | { action: 'teach_back_finish' }
-      | { action: 'set_low_bandwidth'; enabled: boolean },
+      | { action: 'set_low_bandwidth'; enabled: boolean }
+      | { action: 'keep_working' }
+      | { action: 'switch_service'; serviceId: string }
+      | { action: 'return_parent_task' }
+      | { action: 'consent_cross_task_reuse'; itemIds: string[] },
   ) => Promise<void>;
   switchLanguage: (nextLocale: Locale) => Promise<void>;
+  switchActiveService: (serviceId: string) => Promise<void>;
+  returnToParentServiceTask: () => Promise<void>;
+  consentCrossTaskReuse: (itemIds: string[]) => Promise<void>;
+  keepSessionWorking: () => Promise<void>;
   openSourcePassage: (passageId: string) => Promise<void>;
+  openDocumentReviewSheet: () => Promise<void>;
+  uploadDocumentForReview: (file: File) => Promise<boolean>;
+  correctDocumentField: (
+    documentId: string,
+    candidateId: string,
+    overrides: Record<string, string>,
+  ) => Promise<void>;
+  confirmDocumentIntoCase: (
+    docKind: ClassifiedDocumentKind,
+    issueDate: string | null,
+    ownerChoice: 'applicant' | 'other' | 'unclear',
+  ) => Promise<void>;
+  removeReviewedDocument: (documentId: string) => Promise<void>;
+  openPortalHandoff: () => Promise<void>;
   clearCaseEverywhere: () => Promise<void>;
   downloadCasePdf: () => Promise<void>;
   downloadNeutralAudio: (consented: boolean) => Promise<boolean>;
   refreshCanonicalSession: () => Promise<void>;
 }
+
+const DEFAULT_CAPABILITIES: ClientCapabilities = {
+  allowMultiService: true,
+  allowLocalDocumentReview: true,
+  allowPortalGuidance: true,
+  allowExtensionPairing: false,
+  allowPracticePortalSimulator: false,
+};
 
 const NaviContext = createContext<NaviSessionContextValue | null>(null);
 
@@ -103,13 +212,50 @@ function makeClientRequestId(): string {
   return `turn_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function makePrivateReplayCacheKey(
+  proj: CaseProjection,
+  fullDetail: boolean,
+): string {
+  return `${proj.packId}|${proj.packVersion}|rev:${proj.revision}|resp:${proj.responseId}|loc:${proj.locale}|detail:${fullDetail ? 'full' : 'compact'}`;
+}
+
+function isSharedPhoneSilentRequest(text: string): boolean {
+  const lower = text.toLowerCase();
+  return (
+    /\b(?:shared\s+phone|don'?t\s+read(?:\s+my\s+details)?\s+out|do\s+not\s+read\s+aloud|keep\s+it\s+silent|mute\s+voice)\b/i.test(
+      lower,
+    ) ||
+    /(?:साझा\s*फ़ोन|आवाज़\s*बंद|बोलकर\s*मत\s*सुनाओ)/i.test(text)
+  );
+}
+
 export function NaviSessionProvider({ children }: { children: React.ReactNode }) {
   const [initialized, setInitialized] = useState(false);
+  const [serviceUnavailableError, setServiceUnavailableError] = useState<{
+    code: string;
+    message: string;
+  } | null>(null);
   const [hasActiveSession, setHasActiveSession] = useState(false);
   const [locale, setLocale] = useState<Locale>('hi');
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [projection, setProjection] = useState<CaseProjection | null>(null);
+  const [speechPlan, setSpeechPlan] = useState<CompactSpeechPlan | null>(null);
+  const [deploymentPolicy, setDeploymentPolicy] = useState<
+    'competition' | 'general' | 'simulation'
+  >('general');
+  const [capabilities, setCapabilities] = useState<ClientCapabilities>(DEFAULT_CAPABILITIES);
+  const [isSimulatedProvider, setIsSimulatedProvider] = useState(true);
+  const [isDemoPack, setIsDemoPack] = useState(true);
+  const [availableServices, setAvailableServices] = useState<AvailableServiceItem[]>([]);
+  const [multiTaskSummary, setMultiTaskSummary] = useState<ClientMultiTaskSummary | null>(null);
+  const [lifecycle, setLifecycle] = useState<ClientLifecycleInfo | null>(null);
+  const [idleRemainingSeconds, setIdleRemainingSeconds] = useState<number | null>(null);
   const [simulatedClips, setSimulatedClips] = useState<SimulatedClipOption[]>([]);
+
+  // Section 10.4.A Landmark 2: Typed-only mode defaults to silent (`typed_silent`) so typed turns,
+  // confirmations, language switches, and navigation trigger ZERO TTS synthesis requests!
+  const [audioMode, setAudioMode] = useState<AudioInteractionMode>('typed_silent');
+  const audioModeRef = useRef<AudioInteractionMode>('typed_silent');
 
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -117,6 +263,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   const [isProcessingTurn, setIsProcessingTurn] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const isMutedRef = useRef(false);
   const [isOffline, setIsOffline] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [errorBanner, setErrorBanner] = useState<{ title: string; remedy: string } | null>(null);
@@ -126,25 +273,44 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [audioExportModalOpen, setAudioExportModalOpen] = useState(false);
+  const [docSheetOpen, setDocSheetOpen] = useState(false);
+  const [portalSheetOpen, setPortalSheetOpen] = useState(false);
+  const [activeDocuments, setActiveDocuments] = useState<ClientReviewedDocument[]>([]);
+  const [isUploadingDocument, setIsUploadingDocument] = useState(false);
+  const [portalGuidance, setPortalGuidance] = useState<PortalGuidanceView | null>(null);
   const [activeSourceModal, setActiveSourceModal] = useState<SourceInspectionData | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
-  // Volatile in-memory refs for C04/C06 instant cancellation & generation fencing
+  // Volatile in-memory refs for C04/C06 instant cancellation, generation fencing & COST04 private replay
   const canonicalRevisionRef = useRef<number>(0);
   const playbackGenRef = useRef<number>(0);
   const activeAudioElRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string | null>(null);
   const activeTtsAbortRef = useRef<AbortController | null>(null);
   const activeTurnAbortRef = useRef<AbortController | null>(null);
+  // Section 10.4.D Path 1: Volatile tab-only current response Blob cache (never written to Web Storage!)
+  const privateAudioCacheRef = useRef<Map<string, Blob>>(new Map());
+  const micDispatchLockRef = useRef<boolean>(false);
 
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+  const recordingStartedAtMsRef = useRef<number>(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const postConsentIntentRef = useRef<'mic' | 'session_only'>('session_only');
+  const postConsentIntentRef = useRef<'mic' | 'session_only' | 'document'>('session_only');
   const broadcastRef = useRef<BroadcastChannel | null>(null);
+  const idleDeadlineMsRef = useRef<number | null>(null);
+
+  const updateAudioMode = useCallback((mode: AudioInteractionMode) => {
+    audioModeRef.current = mode;
+    setAudioMode(mode);
+  }, []);
+
+  const clearVolatilePrivateAudioCache = useCallback(() => {
+    privateAudioCacheRef.current.clear();
+  }, []);
 
   const stopPlaybackImmediately = useCallback(() => {
     playbackGenRef.current += 1;
@@ -163,6 +329,26 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     }
     setIsPlayingAudio(false);
   }, []);
+
+  const wipeClientPrivateState = useCallback(() => {
+    stopPlaybackImmediately();
+    clearVolatilePrivateAudioCache();
+    canonicalRevisionRef.current = 0;
+    idleDeadlineMsRef.current = null;
+    setHasActiveSession(false);
+    setCsrfToken(null);
+    setProjection(null);
+    setSpeechPlan(null);
+    setMultiTaskSummary(null);
+    setLifecycle(null);
+    setIdleRemainingSeconds(null);
+    setUnsentTurn(null);
+    setActiveDocuments([]);
+    setPortalGuidance(null);
+    setActiveSourceModal(null);
+    setDocSheetOpen(false);
+    setPortalSheetOpen(false);
+  }, [clearVolatilePrivateAudioCache, stopPlaybackImmediately]);
 
   const releaseAudioHardwareResources = useCallback(() => {
     if (mediaStreamRef.current) {
@@ -211,16 +397,68 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     [releaseAudioHardwareResources],
   );
 
+  const playBlobLocally = useCallback(
+    async (blob: Blob, myGen: number, slowPace: boolean) => {
+      const url = URL.createObjectURL(blob);
+      activeAudioUrlRef.current = url;
+      const audio = new Audio(url);
+      if (slowPace) {
+        // COST05: Adjust playbackRate locally with 0 additional TTS calls!
+        audio.playbackRate = 0.85;
+      }
+      activeAudioElRef.current = audio;
+
+      audio.onended = () => {
+        if (activeAudioUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          activeAudioUrlRef.current = null;
+        }
+        if (myGen === playbackGenRef.current) {
+          setIsPlayingAudio(false);
+        }
+      };
+      audio.onerror = () => {
+        if (activeAudioUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          activeAudioUrlRef.current = null;
+        }
+        setIsPlayingAudio(false);
+      };
+
+      setIsPlayingAudio(true);
+      await audio.play().catch(() => {
+        setIsPlayingAudio(false);
+      });
+    },
+    [],
+  );
+
   const playServerResponseAudio = useCallback(
     async (
       proj: CaseProjection,
       token: string,
-      opts?: { slowPace?: boolean; fullDetail?: boolean },
+      opts?: { slowPace?: boolean; fullDetail?: boolean; explicitListenClick?: boolean },
     ) => {
-      if (isMuted) return;
+      if (isMutedRef.current && !opts?.explicitListenClick) return;
+      if (isMutedRef.current && opts?.explicitListenClick) {
+        isMutedRef.current = false;
+        setIsMuted(false);
+      }
+
       stopPlaybackImmediately();
       const myGen = playbackGenRef.current;
       const targetRevision = proj.revision;
+      const fullDetail = opts?.fullDetail ?? false;
+      const slowPace = opts?.slowPace ?? false;
+      const cacheKey = makePrivateReplayCacheKey(proj, fullDetail);
+
+      // COST04 & COST05: Free in-memory replay of current valid revision bytes (0 server/TTS calls!)
+      const cachedBlob = privateAudioCacheRef.current.get(cacheKey);
+      if (cachedBlob && targetRevision === canonicalRevisionRef.current) {
+        await playBlobLocally(cachedBlob, myGen, slowPace);
+        return;
+      }
+
       const abortCtrl = new AbortController();
       activeTtsAbortRef.current = abortCtrl;
 
@@ -235,13 +473,13 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
             responseId: proj.responseId,
             locale: proj.locale,
             revision: targetRevision,
-            concise: opts?.fullDetail ? false : proj.lowBandwidthMode,
-            slowPace: opts?.slowPace ?? false,
+            concise: !fullDetail,
+            slowPace: false,
           }),
           signal: abortCtrl.signal,
         });
 
-        // C06 Client guard: discard if generation or canonical revision moved on!
+        // C06 & COST11 Client guard: discard if generation or canonical revision moved on!
         if (
           myGen !== playbackGenRef.current ||
           targetRevision !== canonicalRevisionRef.current ||
@@ -251,44 +489,24 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         }
 
         const blob = await res.blob();
-        if (myGen !== playbackGenRef.current || targetRevision !== canonicalRevisionRef.current) {
+        if (
+          myGen !== playbackGenRef.current ||
+          targetRevision !== canonicalRevisionRef.current ||
+          blob.size === 0
+        ) {
           return;
         }
 
-        const url = URL.createObjectURL(blob);
-        activeAudioUrlRef.current = url;
-        const audio = new Audio(url);
-        activeAudioElRef.current = audio;
-
-        audio.onended = () => {
-          if (activeAudioUrlRef.current === url) {
-            URL.revokeObjectURL(url);
-            activeAudioUrlRef.current = null;
-          }
-          if (myGen === playbackGenRef.current) {
-            setIsPlayingAudio(false);
-          }
-        };
-        audio.onerror = () => {
-          if (activeAudioUrlRef.current === url) {
-            URL.revokeObjectURL(url);
-            activeAudioUrlRef.current = null;
-          }
-          setIsPlayingAudio(false);
-        };
-
-        setIsPlayingAudio(true);
-        await audio.play().catch(() => {
-          setIsPlayingAudio(false);
-        });
+        privateAudioCacheRef.current.set(cacheKey, blob);
+        await playBlobLocally(blob, myGen, slowPace);
       } catch {
-        // Aborted or TTS unavailable — written answer remains visible on screen
+        // Aborted or TTS unavailable — written answer remains visible on screen (UX08)
         if (myGen === playbackGenRef.current) {
           setIsPlayingAudio(false);
         }
       }
     },
-    [isMuted, stopPlaybackImmediately],
+    [playBlobLocally, stopPlaybackImmediately],
   );
 
   const applyServerPayload = useCallback(
@@ -297,21 +515,45 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         revision: number;
         csrfToken: string;
         projection: CaseProjection;
+        speechPlan?: CompactSpeechPlan;
+        deploymentPolicy?: 'competition' | 'general' | 'simulation';
+        capabilities?: ClientCapabilities;
+        availableServices?: AvailableServiceItem[];
+        multiTaskSummary?: ClientMultiTaskSummary;
+        lifecycle?: ClientLifecycleInfo;
         simulatedClips?: SimulatedClipOption[];
       },
-      shouldSpeak = false,
+      shouldAutoSpeak = false,
     ) => {
-      // C06: Never allow an older revision response to overwrite newer state!
       if (hasActiveSession && data.revision < canonicalRevisionRef.current) {
         return;
       }
-      if (data.revision > canonicalRevisionRef.current) {
+      if (data.revision !== canonicalRevisionRef.current) {
         stopPlaybackImmediately();
+        // Section 10.4.D: Any new revision invalidates previous private replay bytes immediately!
+        clearVolatilePrivateAudioCache();
       }
       canonicalRevisionRef.current = data.revision;
+      setServiceUnavailableError(null);
       setHasActiveSession(true);
       setCsrfToken(data.csrfToken);
       setProjection(data.projection);
+      setIsSimulatedProvider(data.projection.isSimulatedProvider);
+      setIsDemoPack(data.projection.mode === 'demo');
+      if (data.speechPlan) setSpeechPlan(data.speechPlan);
+      if (data.deploymentPolicy) setDeploymentPolicy(data.deploymentPolicy);
+      if (data.capabilities) setCapabilities(data.capabilities);
+      if (data.availableServices) setAvailableServices(data.availableServices);
+      if (data.multiTaskSummary) setMultiTaskSummary(data.multiTaskSummary);
+      if (data.lifecycle) {
+        setLifecycle(data.lifecycle);
+        const remMs = Math.min(
+          data.lifecycle.remainingIdleMs,
+          data.lifecycle.remainingAbsoluteMs,
+        );
+        idleDeadlineMsRef.current = Date.now() + remMs;
+        setIdleRemainingSeconds(Math.max(0, Math.ceil(remMs / 1000)));
+      }
       setLocale(data.projection.locale);
       if (data.simulatedClips) {
         setSimulatedClips(data.simulatedClips);
@@ -324,11 +566,16 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           : data.projection.headlineEn;
       setLiveAnnouncement(headline);
 
-      if (shouldSpeak) {
+      if (shouldAutoSpeak && audioModeRef.current === 'voice_enabled' && !isMutedRef.current) {
         void playServerResponseAudio(data.projection, data.csrfToken);
       }
     },
-    [hasActiveSession, playServerResponseAudio, stopPlaybackImmediately],
+    [
+      clearVolatilePrivateAudioCache,
+      hasActiveSession,
+      playServerResponseAudio,
+      stopPlaybackImmediately,
+    ],
   );
 
   const refreshCanonicalSession = useCallback(async () => {
@@ -340,28 +587,46 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       if (res.ok) {
         const data = await res.json();
         if (data.active === false) {
-          stopPlaybackImmediately();
-          canonicalRevisionRef.current = 0;
-          setHasActiveSession(false);
-          setCsrfToken(null);
-          setProjection(null);
+          wipeClientPrivateState();
+          setServiceUnavailableError(null);
+          if (data.deploymentPolicy) setDeploymentPolicy(data.deploymentPolicy);
+          if (data.capabilities) setCapabilities(data.capabilities);
+          if (typeof data.isSimulatedProvider === 'boolean') {
+            setIsSimulatedProvider(data.isSimulatedProvider);
+          }
+          if (typeof data.isDemoPack === 'boolean') {
+            setIsDemoPack(data.isDemoPack);
+          }
+          if (data.deploymentPolicy === 'competition') {
+            setLocale('hi');
+          }
           return;
         }
-        canonicalRevisionRef.current = 0; // allow fresh authoritative load
-        applyServerPayload(data, false);
-      } else if (res.status === 401) {
-        stopPlaybackImmediately();
         canonicalRevisionRef.current = 0;
-        setHasActiveSession(false);
-        setCsrfToken(null);
-        setProjection(null);
+        applyServerPayload(data, false);
+      } else if (res.status === 401 || res.status === 409) {
+        wipeClientPrivateState();
+      } else if (res.status === 503) {
+        let errBody: { error?: { code?: string; message?: string } } = {};
+        try {
+          errBody = await res.json();
+        } catch {
+          // ignore
+        }
+        wipeClientPrivateState();
+        setServiceUnavailableError({
+          code: errBody.error?.code ?? 'SERVICE_UNAVAILABLE',
+          message:
+            errBody.error?.message ??
+            'The assigned service configuration is currently unavailable.',
+        });
       }
     } catch {
       // network offline
     } finally {
       setInitialized(true);
     }
-  }, [applyServerPayload, stopPlaybackImmediately]);
+  }, [applyServerPayload, wipeClientPrivateState]);
 
   // Update <html lang="..."> and tab <title> dynamically whenever UI locale changes (WCAG 3.1.1)
   useEffect(() => {
@@ -371,15 +636,40 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         typeof window !== 'undefined' && window.location.pathname.startsWith('/case');
       document.title = isCaseRoute
         ? locale === 'hi'
-          ? 'आपकी केस फ़ाइल — Navi AI'
-          : 'Your Case File — Navi AI'
+          ? 'आपका केस मसौदा — Navi AI'
+          : 'Your Case Draft — Navi AI'
         : locale === 'hi'
-          ? 'Navi AI — नागरिक सेवा वॉइस सहायक'
-          : 'Navi AI — Voice Citizen Service Guide';
+          ? 'Navi AI — नागरिक कागज़ात सहायक'
+          : 'Navi AI — Paperwork Preparation Assistant';
     }
   }, [locale, projection?.revision]);
 
-  // Cooldown countdown timer for 429 Retry-After (Section 6.2)
+  // L01–L04 & UX14: Client countdown for 1-minute idle warning and automatic local wipe on 10-minute expiry
+  useEffect(() => {
+    if (!hasActiveSession || idleDeadlineMsRef.current === null) return;
+    const timer = setInterval(() => {
+      if (idleDeadlineMsRef.current === null) return;
+      const remSec = Math.max(0, Math.ceil((idleDeadlineMsRef.current - Date.now()) / 1000));
+      setIdleRemainingSeconds(remSec);
+      if (remSec <= 0) {
+        // COST39 & L02: Expire local private audio & fields immediately without paid network calls
+        wipeClientPrivateState();
+        setErrorBanner({
+          title:
+            locale === 'hi'
+              ? '10 मिनट की निष्क्रियता के बाद आपका निजी सत्र समाप्त हो गया।'
+              : 'Your private session ended after 10 minutes of inactivity.',
+          remedy:
+            locale === 'hi'
+              ? 'कोई व्यक्तिगत डेटा सहेजा नहीं गया। नया सवाल पूछकर फिर से शुरू करें।'
+              : 'No personal answers were retained. Ask a question to begin a fresh session.',
+        });
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [hasActiveSession, locale, wipeClientPrivateState]);
+
+  // Cooldown countdown timer for 429 Retry-After
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
     stopMicrophoneHardware();
@@ -399,12 +689,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       bc.onmessage = (ev) => {
         if (ev.data?.type === 'SESSION_CLEARED') {
           stopMicrophoneHardware();
-          stopPlaybackImmediately();
-          canonicalRevisionRef.current = 0;
-          setHasActiveSession(false);
-          setCsrfToken(null);
-          setProjection(null);
-          setUnsentTurn(null);
+          wipeClientPrivateState();
         } else if (ev.data?.type === 'REVISION_UPDATED') {
           void refreshCanonicalSession();
         }
@@ -415,10 +700,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       setIsOffline(true);
       stopMicrophoneHardware();
       setErrorBanner({
-        title:
-          locale === 'hi'
-            ? 'इंटरनेट कनेक्शन टूट गया है।'
-            : 'Connection lost.',
+        title: locale === 'hi' ? 'इंटरनेट कनेक्शन टूट गया है।' : 'Connection lost.',
         remedy:
           locale === 'hi'
             ? 'रिकॉर्डिंग रोक दी गई है। आपकी पिछली पक्की जानकारी सुरक्षित है।'
@@ -434,23 +716,32 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
 
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        // Section 5.1: Never record hidden audio when tab goes to background!
         stopMicrophoneHardware();
       } else {
         void refreshCanonicalSession();
       }
     };
 
+    const onPageShow = (ev: PageTransitionEvent) => {
+      // L08: BFCache back-button navigation re-validates canonical server session so cleared cases never reappear!
+      if (ev.persisted) {
+        void refreshCanonicalSession();
+      }
+    };
+
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
+    window.addEventListener('pageshow', onPageShow);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       stopMicrophoneHardware();
       stopPlaybackImmediately();
+      clearVolatilePrivateAudioCache();
       broadcastRef.current?.close();
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onPageShow);
       document.removeEventListener('visibilitychange', onVisibility);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -499,47 +790,46 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       }
 
       if (res.status === 401) {
-        stopPlaybackImmediately();
-        canonicalRevisionRef.current = 0;
-        setHasActiveSession(false);
-        setCsrfToken(null);
-        setProjection(null);
+        wipeClientPrivateState();
         setErrorBanner({
-          title:
-            locale === 'hi'
-              ? 'सत्र समाप्त हो गया है।'
-              : 'Session expired or cleared.',
+          title: locale === 'hi' ? 'सत्र समाप्त हो गया है।' : 'Session expired or cleared.',
           remedy:
             locale === 'hi'
-              ? 'नया सत्र शुरू करने के लिए "बोलना शुरू करें" दबाएँ।'
-              : 'Select Start speaking or Type instead to start a fresh session.',
+              ? 'नया सत्र शुरू करने के लिए बोलें या टाइप करें।'
+              : 'Select Speak or Type instead to start a fresh session.',
         });
         return;
       }
 
-      const isSimulatedMode = projection?.isSimulatedProvider ?? false;
+      const isSim = projection?.isSimulatedProvider ?? isSimulatedProvider;
       setErrorBanner({
         title:
-          code === 'FIXTURE_MODE_LIVE_MIC_UNCONFIGURED'
+          code === 'FIXTURE_MODE_LIVE_MIC_UNCONFIGURED' || code === 'SPEECH_BUDGET_OR_GATE_BLOCKED'
             ? locale === 'hi'
-              ? 'सिम्युलेटेड डेमो मोड सक्रिय है (लाइव STT कुंजी कॉन्फ़िगर नहीं है)।'
-              : 'Simulated demo mode is active (live STT key not configured).'
+              ? 'आवाज़ अभी उपलब्ध नहीं है। आपकी सूची सुरक्षित है।'
+              : 'Voice is unavailable right now. Your checklist is still here.'
             : code === 'UNUSABLE_SPEECH'
               ? locale === 'hi'
                 ? 'उस रिकॉर्डिंग में स्पष्ट शब्द सुनाई नहीं दिए।'
                 : 'I could not hear clear words in that clip.'
               : msg,
         remedy:
-          isSimulatedMode || code === 'FIXTURE_MODE_LIVE_MIC_UNCONFIGURED'
+          isSim || code === 'FIXTURE_MODE_LIVE_MIC_UNCONFIGURED'
             ? locale === 'hi'
-              ? 'नीचे "सिम्युलेटेड स्पीच" क्लिप चुनें या "टाइप करके लिखें" का उपयोग करें।'
-              : 'Use a "Simulated speech" clip below or select "Type instead".'
+              ? 'नीचे अपना जवाब टाइप करें या "नमूना बातचीत आज़माएँ" खोलें।'
+              : 'Type an answer below or open "Try a sample conversation".'
             : locale === 'hi'
-              ? 'कृपया माइक के पास थोड़ा स्पष्ट बोलें या नीचे "टाइप करके लिखें" का उपयोग करें।'
-              : 'Please try speaking again clearly or select "Type instead" below.',
+              ? 'कृपया माइक के पास स्पष्ट बोलें या नीचे टाइप करें।'
+              : 'Please speak clearly or type an answer below.',
       });
     },
-    [locale, projection?.isSimulatedProvider, refreshCanonicalSession, stopPlaybackImmediately],
+    [
+      isSimulatedProvider,
+      locale,
+      projection?.isSimulatedProvider,
+      refreshCanonicalSession,
+      wipeClientPrivateState,
+    ],
   );
 
   const createNewServerSession = useCallback(async (): Promise<{
@@ -591,6 +881,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
 
       stopPlaybackImmediately();
       setIsProcessingTurn(true);
+      updateAudioMode('voice_enabled');
       const reqId = makeClientRequestId();
       const ctrl = new AbortController();
       activeTurnAbortRef.current = ctrl;
@@ -640,11 +931,18 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         activeTurnAbortRef.current = null;
       }
     },
-    [applyServerPayload, handleApiError, isOffline, locale, stopPlaybackImmediately],
+    [
+      applyServerPayload,
+      handleApiError,
+      isOffline,
+      locale,
+      stopPlaybackImmediately,
+      updateAudioMode,
+    ],
   );
 
   const startMicrophoneHardware = useCallback(
-    async (token: string, baseRev: number) => {
+    async (token: string) => {
       if (isOffline || cooldownSeconds > 0) return;
       stopPlaybackImmediately();
       setErrorBanner(null);
@@ -678,7 +976,6 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         });
         mediaStreamRef.current = stream;
 
-        // Negotiate supported MediaRecorder format (Section 5.1 & C08 low-bandwidth bitrate)
         const candidates = [
           'audio/webm;codecs=opus',
           'audio/webm',
@@ -697,6 +994,8 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         const recorder = new MediaRecorder(stream, recOptions);
         mediaRecorderRef.current = recorder;
         recordedChunksRef.current = [];
+        micDispatchLockRef.current = false;
+        recordingStartedAtMsRef.current = Date.now();
 
         recorder.ondataavailable = (e) => {
           if (e.data && e.data.size > 0) {
@@ -705,19 +1004,39 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         };
 
         recorder.onstop = () => {
+          // COST20: Prevent duplicate STT dispatch on overlapping stop / track-ended events!
+          if (micDispatchLockRef.current) {
+            releaseAudioHardwareResources();
+            return;
+          }
+          micDispatchLockRef.current = true;
+          const elapsedMs = Date.now() - recordingStartedAtMsRef.current;
           const chunks = recordedChunksRef.current;
           recordedChunksRef.current = [];
           const mime = recorder.mimeType || chosenMime || 'audio/webm';
           releaseAudioHardwareResources();
-          if (chunks.length > 0) {
-            const blob = new Blob(chunks, { type: mime });
-            if (blob.size > 0) {
-              void sendUploadedAudioBlob(blob, token, canonicalRevisionRef.current);
-            }
+
+          if (chunks.length === 0 || elapsedMs < 180) {
+            setErrorBanner({
+              title:
+                locale === 'hi'
+                  ? 'रिकॉर्डिंग बहुत छोटी या खाली थी।'
+                  : 'That recording was empty or too short.',
+              remedy:
+                locale === 'hi'
+                  ? 'कोई शुल्क नहीं लगा। दोबारा बोलें या अपना जवाब टाइप करें।'
+                  : 'No speech request was sent. Speak again or type your answer.',
+            });
+            return;
           }
+
+          const blob = new Blob(chunks, { type: mime });
+          if (blob.size < 64) {
+            return;
+          }
+          void sendUploadedAudioBlob(blob, token, canonicalRevisionRef.current);
         };
 
-        // Web Audio Analyser for authentic real-time 28-bar waveform (Section 4.3: never faked!)
         const AudioContextCtor =
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -749,7 +1068,6 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         setIsRecording(true);
         setRecordingSeconds(0);
 
-        // Enforce 25-second per-turn recording ceiling
         recTimerRef.current = setInterval(() => {
           setRecordingSeconds((prev) => {
             if (prev + 1 >= 25) {
@@ -760,7 +1078,6 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           });
         }, 1000);
       } catch {
-        // Test 18: Microphone denied -> accessible fallback without permission loop!
         stopMicrophoneHardware();
         setErrorBanner({
           title:
@@ -769,8 +1086,8 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
               : 'Microphone access is off.',
           remedy:
             locale === 'hi'
-              ? 'अपने ब्राउज़र में माइक्रोफ़ोन की अनुमति दें या नीचे "टाइप करके लिखें" में अपना जवाब लिखें।'
-              : 'Allow it in your browser settings or type your answer below.',
+              ? 'ब्राउज़र सेटिंग में अनुमति दें या नीचे टाइप करके अपना सवाल पूछें।'
+              : 'Allow microphone access in your browser settings or type your question below.',
         });
       }
     },
@@ -779,6 +1096,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       isOffline,
       locale,
       projection?.lowBandwidthMode,
+      releaseAudioHardwareResources,
       sendUploadedAudioBlob,
       stopMicrophoneHardware,
       stopPlaybackImmediately,
@@ -786,14 +1104,16 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   );
 
   const requestConsentOrRun = useCallback(
-    async (intentAfterConsent: 'mic' | 'session_only' = 'mic') => {
+    async (intentAfterConsent: 'mic' | 'session_only' | 'document' = 'mic') => {
       if (!hasActiveSession || !csrfToken) {
         postConsentIntentRef.current = intentAfterConsent;
         setConsentModalOpen(true);
         return;
       }
       if (intentAfterConsent === 'mic') {
-        await startMicrophoneHardware(csrfToken, canonicalRevisionRef.current);
+        await startMicrophoneHardware(csrfToken);
+      } else if (intentAfterConsent === 'document') {
+        setDocSheetOpen(true);
       }
     },
     [csrfToken, hasActiveSession, startMicrophoneHardware],
@@ -802,8 +1122,11 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   const acceptConsentAndStart = useCallback(async () => {
     setConsentModalOpen(false);
     const created = await createNewServerSession();
-    if (created && postConsentIntentRef.current === 'mic') {
-      await startMicrophoneHardware(created.csrf, created.rev);
+    if (!created) return;
+    if (postConsentIntentRef.current === 'mic') {
+      await startMicrophoneHardware(created.csrf);
+    } else if (postConsentIntentRef.current === 'document') {
+      setDocSheetOpen(true);
     }
   }, [createNewServerSession, startMicrophoneHardware]);
 
@@ -820,6 +1143,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   }, [stopMicrophoneHardware]);
 
   const cancelMicrophoneCapture = useCallback(() => {
+    micDispatchLockRef.current = true;
     recordedChunksRef.current = [];
     if (mediaRecorderRef.current) {
       mediaRecorderRef.current.onstop = null;
@@ -827,20 +1151,24 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     stopMicrophoneHardware(true);
   }, [stopMicrophoneHardware]);
 
-  // C04 Live Interruption: silences local playback synchronously (< 15ms) before starting speech capture!
   const interruptPlaybackAndSpeak = useCallback(async () => {
     stopPlaybackImmediately();
     if (hasActiveSession && csrfToken) {
-      await startMicrophoneHardware(csrfToken, canonicalRevisionRef.current);
+      await startMicrophoneHardware(csrfToken);
     } else {
       await requestConsentOrRun('mic');
     }
   }, [csrfToken, hasActiveSession, requestConsentOrRun, startMicrophoneHardware, stopPlaybackImmediately]);
 
+  // COST03, COST04, COST05, COST08: Explicit Listen / Replay / Slow / Hear Details
+  // Deliberately plays current response WITHOUT switching typed_silent mode to auto-speak on future typed turns!
   const replayCurrentAudio = useCallback(
     async (opts?: { slowPace?: boolean; fullDetail?: boolean }) => {
       if (!projection || !csrfToken) return;
-      await playServerResponseAudio(projection, csrfToken, opts);
+      await playServerResponseAudio(projection, csrfToken, {
+        ...opts,
+        explicitListenClick: true,
+      });
     },
     [csrfToken, playServerResponseAudio, projection],
   );
@@ -848,6 +1176,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const next = !prev;
+      isMutedRef.current = next;
       if (next) {
         stopPlaybackImmediately();
       }
@@ -862,6 +1191,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       token: string;
       text?: string;
       fixtureClipId?: string;
+      autoSpeakResponse: boolean;
     }): Promise<boolean> => {
       stopPlaybackImmediately();
       setIsProcessingTurn(true);
@@ -904,12 +1234,11 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
 
         const data = await res.json();
         setUnsentTurn(null);
-        applyServerPayload(data, true);
+        applyServerPayload(data, params.autoSpeakResponse);
         broadcastRef.current?.postMessage({ type: 'REVISION_UPDATED' });
         return true;
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
-          // C08: Hold unsent answer visibly for user-confirmed retry — NEVER auto-submit in background!
           setUnsentTurn({
             requestId: params.requestId,
             baseRevision: canonicalRevisionRef.current,
@@ -924,7 +1253,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
                 : 'Your last answer hasn’t been saved.',
             remedy:
               locale === 'hi'
-                ? 'कनेक्शन ठीक होने पर आप इसे नीचे से पुष्टि करके दोबारा भेज सकती हैं।'
+                ? 'कनेक्शन ठीक होने पर नीचे से पुष्टि करके दोबारा भेजें।'
                 : 'Confirm below when reconnected to send your held answer without duplicates.',
           });
         }
@@ -942,6 +1271,16 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       const trimmed = rawText.trim();
       if (!trimmed || cooldownSeconds > 0) return false;
       stopPlaybackImmediately();
+
+      // Story L: Shared-phone / silent request immediately mutes and enforces typed_silent mode!
+      if (isSharedPhoneSilentRequest(trimmed)) {
+        isMutedRef.current = true;
+        setIsMuted(true);
+        updateAudioMode('typed_silent');
+      }
+
+      // COST02 & COST19: Typing keeps session in typed_silent mode (0 automatic TTS calls)!
+      updateAudioMode('typed_silent');
 
       let token = csrfToken;
       let baseRev = canonicalRevisionRef.current;
@@ -962,7 +1301,10 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           text: trimmed,
         });
         setErrorBanner({
-          title: locale === 'hi' ? 'ऑफ़लाइन होने के कारण जवाब रोका गया।' : 'Offline — answer held locally.',
+          title:
+            locale === 'hi'
+              ? 'ऑफ़लाइन होने के कारण जवाब रोका गया।'
+              : 'Offline — answer held locally.',
           remedy:
             locale === 'hi'
               ? 'कनेक्शन आने पर पुष्टि करके भेजें।'
@@ -976,6 +1318,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         baseRevision: baseRev,
         token,
         text: trimmed,
+        autoSpeakResponse: false,
       });
     },
     [
@@ -987,6 +1330,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       isOffline,
       locale,
       stopPlaybackImmediately,
+      updateAudioMode,
     ],
   );
 
@@ -994,6 +1338,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     async (clipId: string) => {
       if (cooldownSeconds > 0) return;
       stopPlaybackImmediately();
+      updateAudioMode('voice_enabled');
 
       let token = csrfToken;
       let baseRev = canonicalRevisionRef.current;
@@ -1011,6 +1356,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         baseRevision: baseRev,
         token,
         fixtureClipId: clipId,
+        autoSpeakResponse: !isMutedRef.current,
       });
     },
     [
@@ -1020,6 +1366,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       executeTextOrFixtureRequest,
       hasActiveSession,
       stopPlaybackImmediately,
+      updateAudioMode,
     ],
   );
 
@@ -1032,6 +1379,10 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       token: csrfToken,
       text: unsentTurn.text,
       fixtureClipId: unsentTurn.fixtureClipId,
+      autoSpeakResponse:
+        unsentTurn.kind === 'fixture' &&
+        audioModeRef.current === 'voice_enabled' &&
+        !isMutedRef.current,
     });
   }, [csrfToken, executeTextOrFixtureRequest, isOffline, refreshCanonicalSession, unsentTurn]);
 
@@ -1050,7 +1401,11 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         | { action: 'referral' }
         | { action: 'teach_back_skip' }
         | { action: 'teach_back_finish' }
-        | { action: 'set_low_bandwidth'; enabled: boolean },
+        | { action: 'set_low_bandwidth'; enabled: boolean }
+        | { action: 'keep_working' }
+        | { action: 'switch_service'; serviceId: string }
+        | { action: 'return_parent_task' }
+        | { action: 'consent_cross_task_reuse'; itemIds: string[] },
     ) => {
       if (!hasActiveSession || !csrfToken) return;
       stopPlaybackImmediately();
@@ -1073,35 +1428,274 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         }
         const data = await res.json();
         if (data.cleared) {
-          canonicalRevisionRef.current = 0;
-          setHasActiveSession(false);
-          setCsrfToken(null);
-          setProjection(null);
+          wipeClientPrivateState();
           broadcastRef.current?.postMessage({ type: 'SESSION_CLEARED' });
           return;
         }
-        const shouldSpeak =
+        // COST02, COST06 & Section 10.4.E: Language change, keep_working, low_bandwidth, and typed-mode
+        // confirmations NEVER trigger automatic TTS! Only voice_enabled mode speaks after confirm/deny/undo.
+        const isSpokenStateTransition =
           payload.action === 'confirm' ||
           payload.action === 'deny' ||
           payload.action === 'undo';
-        applyServerPayload(data, shouldSpeak);
+        const shouldAutoSpeak =
+          isSpokenStateTransition &&
+          audioModeRef.current === 'voice_enabled' &&
+          !isMutedRef.current;
+        applyServerPayload(data, shouldAutoSpeak);
         broadcastRef.current?.postMessage({ type: 'REVISION_UPDATED' });
       } finally {
         setIsProcessingTurn(false);
       }
     },
-    [applyServerPayload, csrfToken, handleApiError, hasActiveSession, stopPlaybackImmediately],
+    [
+      applyServerPayload,
+      csrfToken,
+      handleApiError,
+      hasActiveSession,
+      stopPlaybackImmediately,
+      wipeClientPrivateState,
+    ],
   );
 
   const switchLanguage = useCallback(
     async (nextLocale: Locale) => {
+      stopPlaybackImmediately();
       setLocale(nextLocale);
       if (hasActiveSession && csrfToken) {
         await performControlAction({ action: 'language', locale: nextLocale });
       }
     },
-    [csrfToken, hasActiveSession, performControlAction],
+    [csrfToken, hasActiveSession, performControlAction, stopPlaybackImmediately],
   );
+
+  const switchActiveService = useCallback(
+    async (serviceId: string) => {
+      if (!hasActiveSession || !csrfToken) {
+        const created = await createNewServerSession();
+        if (!created) return;
+      }
+      await performControlAction({ action: 'switch_service', serviceId });
+    },
+    [createNewServerSession, csrfToken, hasActiveSession, performControlAction],
+  );
+
+  const returnToParentServiceTask = useCallback(async () => {
+    await performControlAction({ action: 'return_parent_task' });
+  }, [performControlAction]);
+
+  const consentCrossTaskReuse = useCallback(
+    async (itemIds: string[]) => {
+      if (itemIds.length === 0) return;
+      await performControlAction({ action: 'consent_cross_task_reuse', itemIds });
+    },
+    [performControlAction],
+  );
+
+  const keepSessionWorking = useCallback(async () => {
+    await performControlAction({ action: 'keep_working' });
+  }, [performControlAction]);
+
+  const openDocumentReviewSheet = useCallback(async () => {
+    if (!capabilities.allowLocalDocumentReview) return;
+    if (!hasActiveSession || !csrfToken) {
+      await requestConsentOrRun('document');
+      return;
+    }
+    setDocSheetOpen(true);
+  }, [capabilities.allowLocalDocumentReview, csrfToken, hasActiveSession, requestConsentOrRun]);
+
+  const uploadDocumentForReview = useCallback(
+    async (file: File): Promise<boolean> => {
+      if (!capabilities.allowLocalDocumentReview) return false;
+      let token = csrfToken;
+      if (!hasActiveSession || !token) {
+        const created = await createNewServerSession();
+        if (!created) return false;
+        token = created.csrf;
+      }
+      setIsUploadingDocument(true);
+      setErrorBanner(null);
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('lang', locale === 'hi' ? 'hin' : 'eng');
+        const res = await fetch('/api/v1/documents', {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': token },
+          body: fd,
+        });
+        if (!res.ok) {
+          await handleApiError(res);
+          return false;
+        }
+        const data = (await res.json()) as {
+          activeDocuments?: ClientReviewedDocument[];
+        };
+        if (data.activeDocuments) {
+          setActiveDocuments(data.activeDocuments);
+        }
+        return true;
+      } catch {
+        setErrorBanner({
+          title:
+            locale === 'hi'
+              ? 'दस्तावेज़ पढ़ा नहीं जा सका।'
+              : 'Could not inspect that document locally.',
+          remedy:
+            locale === 'hi'
+              ? 'आप कागज़ का प्रकार बोलकर या टाइप करके जारी रख सकते हैं।'
+              : 'You can describe the document by voice or typing instead.',
+        });
+        return false;
+      } finally {
+        setIsUploadingDocument(false);
+      }
+    },
+    [
+      capabilities.allowLocalDocumentReview,
+      createNewServerSession,
+      csrfToken,
+      handleApiError,
+      hasActiveSession,
+      locale,
+    ],
+  );
+
+  const correctDocumentField = useCallback(
+    async (
+      documentId: string,
+      candidateId: string,
+      overrides: Record<string, string>,
+    ) => {
+      if (!csrfToken) return;
+      const res = await fetch('/api/v1/documents', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          action: 'manual_correct',
+          documentId,
+          candidateId,
+          overrides,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          activeDocuments?: ClientReviewedDocument[];
+        };
+        if (data.activeDocuments) {
+          setActiveDocuments(data.activeDocuments);
+        }
+      }
+    },
+    [csrfToken],
+  );
+
+  const confirmDocumentIntoCase = useCallback(
+    async (
+      docKind: ClassifiedDocumentKind,
+      issueDate: string | null,
+      ownerChoice: 'applicant' | 'other' | 'unclear',
+    ) => {
+      const labelMap: Record<ClassifiedDocumentKind, string> = {
+        utility_bill: 'electricity bill',
+        rent_agreement: 'registered rent agreement',
+        school_completion_certificate: 'school completion certificate',
+        class10_certificate: 'Class 10 certificate',
+        attendance_note: 'school attendance note',
+        birth_certificate: 'birth certificate',
+        death_certificate: 'death certificate',
+        marriage_certificate: 'marriage certificate',
+        pan_card: 'PAN card',
+        aadhaar_card: 'Aadhaar card',
+        library_partner_card: 'partner library card',
+        signed_residence_note: 'signed residence note',
+        unknown_document: 'supporting document',
+      };
+      const ownerPhrase =
+        ownerChoice === 'other'
+          ? "in someone else's name"
+          : ownerChoice === 'applicant'
+            ? 'in my name'
+            : 'with unclear owner';
+      const datePhrase = issueDate ? ` dated ${issueDate}` : '';
+      const statement = `I have a ${labelMap[docKind]} ${ownerPhrase}${datePhrase}.`;
+      setDocSheetOpen(false);
+      await submitTypedTurn(statement);
+    },
+    [submitTypedTurn],
+  );
+
+  const removeReviewedDocument = useCallback(
+    async (documentId: string) => {
+      if (!csrfToken) return;
+      const res = await fetch('/api/v1/documents', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          action: 'remove',
+          documentId,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          activeDocuments?: ClientReviewedDocument[];
+        };
+        setActiveDocuments(data.activeDocuments ?? []);
+      }
+    },
+    [csrfToken],
+  );
+
+  const openPortalHandoff = useCallback(async () => {
+    if (!capabilities.allowPortalGuidance) return;
+    let token = csrfToken;
+    if (!hasActiveSession || !token) {
+      const created = await createNewServerSession();
+      if (!created) return;
+      token = created.csrf;
+    }
+    try {
+      const res = await fetch('/api/v1/portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({ action: 'guidance' }),
+      });
+      if (!res.ok) {
+        await handleApiError(res);
+        return;
+      }
+      const data = (await res.json()) as { guidance?: PortalGuidanceView };
+      if (data.guidance) {
+        setPortalGuidance(data.guidance);
+        setPortalSheetOpen(true);
+      }
+    } catch {
+      setErrorBanner({
+        title:
+          locale === 'hi'
+            ? 'आधिकारिक वेबसाइट विवरण लोड नहीं हो सका।'
+            : 'Could not load official portal handoff details.',
+        remedy: locale === 'hi' ? 'कृपया पुनः प्रयास करें।' : 'Please try again.',
+      });
+    }
+  }, [
+    capabilities.allowPortalGuidance,
+    createNewServerSession,
+    csrfToken,
+    handleApiError,
+    hasActiveSession,
+    locale,
+  ]);
 
   const openSourcePassage = useCallback(
     async (passageId: string) => {
@@ -1142,20 +1736,13 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   const clearCaseEverywhere = useCallback(async () => {
     setClearModalOpen(false);
     cancelMicrophoneCapture();
-    stopPlaybackImmediately();
     if (activeTurnAbortRef.current) {
       activeTurnAbortRef.current.abort();
       activeTurnAbortRef.current = null;
     }
 
     const token = csrfToken;
-    // Clear local volatile memory immediately
-    canonicalRevisionRef.current = 0;
-    setHasActiveSession(false);
-    setCsrfToken(null);
-    setProjection(null);
-    setUnsentTurn(null);
-    setActiveSourceModal(null);
+    wipeClientPrivateState();
     broadcastRef.current?.postMessage({ type: 'SESSION_CLEARED' });
 
     try {
@@ -1171,8 +1758,8 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
               : 'Cleared locally in this browser, but server deletion could not be confirmed.',
           remedy:
             locale === 'hi'
-              ? 'सत्र स्वतः 20 मिनट में समाप्त हो जाएगा या कनेक्ट होने पर दोबारा हटाएँ।'
-              : 'Server session expires automatically after 20 minutes of inactivity.',
+              ? 'सत्र स्वतः 10 मिनट में समाप्त हो जाएगा या कनेक्ट होने पर दोबारा हटाएँ।'
+              : 'Server session expires automatically after 10 minutes of inactivity.',
         });
       } else {
         setErrorBanner(null);
@@ -1185,11 +1772,11 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
             : 'Browser memory cleared; server was unreachable.',
         remedy:
           locale === 'hi'
-            ? 'सर्वर पर अस्थायी सत्र समय-सीमा के बाद स्वतः मिट जाता है।'
-            : 'Temporary server state expires automatically at TTL.',
+            ? 'सर्वर पर अस्थायी सत्र 10 मिनट की समय-सीमा के बाद स्वतः मिट जाता है।'
+            : 'Temporary server state expires automatically after 10 minutes idle.',
       });
     }
-  }, [cancelMicrophoneCapture, csrfToken, locale, stopPlaybackImmediately]);
+  }, [cancelMicrophoneCapture, csrfToken, locale, wipeClientPrivateState]);
 
   const downloadCasePdf = useCallback(async () => {
     if (!projection || !csrfToken || projection.exportBlocked) return;
@@ -1211,7 +1798,6 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         await handleApiError(res);
         return;
       }
-      // C06 check before offering download to user!
       if (reqRev !== canonicalRevisionRef.current) {
         return;
       }
@@ -1254,7 +1840,6 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           await handleApiError(res);
           return false;
         }
-        // C06 check: suppress download if revision changed!
         if (reqRev !== canonicalRevisionRef.current) {
           return false;
         }
@@ -1286,15 +1871,33 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     [csrfToken, handleApiError, locale, projection],
   );
 
+  const idleWarningVisible =
+    hasActiveSession &&
+    idleRemainingSeconds !== null &&
+    idleRemainingSeconds > 0 &&
+    idleRemainingSeconds <= 60;
+
   return (
     <NaviContext.Provider
       value={{
         initialized,
+        serviceUnavailableError,
         hasActiveSession,
         locale,
         csrfToken,
         projection,
+        speechPlan,
+        deploymentPolicy,
+        capabilities,
+        isSimulatedProvider,
+        isDemoPack,
+        availableServices,
+        multiTaskSummary,
+        lifecycle,
+        idleRemainingSeconds,
+        idleWarningVisible,
         simulatedClips,
+        audioMode,
         isRecording,
         recordingSeconds,
         analyserLevels,
@@ -1309,11 +1912,18 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         privacyModalOpen,
         clearModalOpen,
         audioExportModalOpen,
+        docSheetOpen,
+        portalSheetOpen,
+        activeDocuments,
+        isUploadingDocument,
+        portalGuidance,
         activeSourceModal,
         liveAnnouncement,
         setPrivacyModalOpen,
         setClearModalOpen,
         setAudioExportModalOpen,
+        setDocSheetOpen,
+        setPortalSheetOpen,
         closeSourceModal,
         requestConsentOrRun,
         acceptConsentAndStart,
@@ -1331,7 +1941,17 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         discardHeldTurn,
         performControlAction,
         switchLanguage,
+        switchActiveService,
+        returnToParentServiceTask,
+        consentCrossTaskReuse,
+        keepSessionWorking,
         openSourcePassage,
+        openDocumentReviewSheet,
+        uploadDocumentForReview,
+        correctDocumentField,
+        confirmDocumentIntoCase,
+        removeReviewedDocument,
+        openPortalHandoff,
         clearCaseEverywhere,
         downloadCasePdf,
         downloadNeutralAudio,

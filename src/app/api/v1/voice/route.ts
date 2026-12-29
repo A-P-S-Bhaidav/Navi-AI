@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { ProviderOperationError, synthesizePermittedSpeech } from '@/providers/adapters';
 import { guardAuthenticatedRoute } from '@/server/apiHelpers';
-import { jsonError, logOperationalEvent } from '@/server/security';
+import { getActiveProviderBudgetService } from '@/server/budget';
+import { computePayloadFingerprint, jsonError, logOperationalEvent } from '@/server/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,7 +78,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const useConcise = concise ?? ctx.session.state.lowBandwidthMode;
+  const useConcise =
+    concise ??
+    (ctx.session.state.lowBandwidthMode || ctx.config.sarvamBudget.defaultReply === 'concise');
   const textToSpeak =
     locale === 'hi'
       ? useConcise
@@ -87,8 +90,13 @@ export async function POST(req: NextRequest) {
         ? permitted.conciseEn
         : permitted.textEn;
 
-  if (
+  const isPaidLive =
     ctx.config.providerMode === 'live' &&
+    !ctx.config.gates.paidProviderKillSwitch &&
+    ctx.config.gates.enablePaidSarvam;
+
+  if (
+    isPaidLive &&
     ctx.session.usage.cumulativeTtsChars + textToSpeak.length >
       ctx.config.limits.maxSessionTtsChars
   ) {
@@ -101,6 +109,44 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const budget = getActiveProviderBudgetService(ctx.config);
+  const opId = `voice_${ctx.sessionHash.slice(0, 12)}_${responseId}_${locale}_${useConcise ? 'c' : 'd'}`;
+
+  if (isPaidLive) {
+    const resv = await budget.reserve({
+      operationId: opId,
+      payloadFingerprint: computePayloadFingerprint(`${locale}:${useConcise}:${textToSpeak}`),
+      vendor: 'sarvam',
+      feature: 'tts',
+      caseBudgetHandle: ctx.sessionHash,
+      sarvamUnits: { ttsChars: textToSpeak.length },
+    });
+    if (!resv.admitted) {
+      return jsonError(
+        429,
+        resv.denialReason ?? 'SARVAM_BUDGET_CAP_REACHED',
+        resv.freeFallbackHint ?? 'Audio budget reached. Read your current instructions on screen.',
+        ctx.requestId,
+        { retryable: false },
+      );
+    }
+    const pre = await budget.confirmDispatchOrCancel(opId, {
+      killSwitchActive: ctx.config.gates.paidProviderKillSwitch,
+      paidFeatureEnabled: ctx.config.gates.enablePaidSarvam,
+      sessionAuthorized: true,
+      revisionCurrent: ctx.session.state.revision === revision,
+    });
+    if (!pre.proceed) {
+      return jsonError(
+        503,
+        pre.reason ?? 'DISPATCH_CANCELLED',
+        'Audio synthesis paused before dispatch. Read your instructions on screen.',
+        ctx.requestId,
+        { retryable: false },
+      );
+    }
+  }
+
   try {
     const synth = await synthesizePermittedSpeech(ctx.config, {
       text: textToSpeak,
@@ -111,8 +157,20 @@ export async function POST(req: NextRequest) {
     });
 
     // C06 Stale-advice check #2: re-read canonical session immediately before serving audio!
-    // If the user interrupted, corrected, or cleared the session while TTS was in flight, abort delivery!
     const freshSession = await ctx.store.getSession(ctx.sessionHash, false);
+    const isStillCurrent =
+      Boolean(freshSession) &&
+      freshSession!.state.revision === revision &&
+      freshSession!.state.responseId === responseId;
+
+    if (isPaidLive) {
+      await budget.settle(opId, {
+        sarvamUnits: { ttsChars: synth.cacheHit ? 0 : textToSpeak.length },
+        deliveredToUser: isStillCurrent,
+        wastedStaleOrCancelled: !isStillCurrent,
+      });
+    }
+
     if (!freshSession) {
       return jsonError(
         401,
@@ -122,10 +180,7 @@ export async function POST(req: NextRequest) {
         { retryable: false },
       );
     }
-    if (
-      freshSession.state.revision !== revision ||
-      freshSession.state.responseId !== responseId
-    ) {
+    if (!isStillCurrent) {
       return jsonError(
         409,
         'STALE_REVISION_AFTER_SYNTHESIS',

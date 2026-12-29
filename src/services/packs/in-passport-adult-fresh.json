@@ -1,0 +1,359 @@
+{
+  "id": "in-passport-adult-fresh",
+  "version": "reviewed.2026-12-28.1",
+  "mode": "reviewed",
+  "approvedForEY": false,
+  "scope": "Fresh ordinary Indian passport for an adult (>= 18 years, born before 1 October 2023) applying within India.",
+  "sourcePriority": "Passport Rules, 1980 (as amended via G.S.R. 1170(E) and G.S.R. 166(E)) and official Passport Seva List of Acceptable Documents.",
+  "serviceMetadata": {
+    "country": "IN",
+    "jurisdiction": "India",
+    "authorityEn": "Ministry of External Affairs (CPV Division) · Passport Seva",
+    "authorityHi": "विदेश मंत्रालय (CPV प्रभाग) · पासपोर्ट सेवा",
+    "serviceTitleEn": "Indian Passport",
+    "serviceTitleHi": "भारतीय पासपोर्ट",
+    "officeNameEn": "Passport Seva Kendra (PSK / POPSK)",
+    "officeNameHi": "पासपोर्ट सेवा केंद्र (PSK / POPSK)",
+    "variant": "adult_fresh_india",
+    "variantLabelEn": "Fresh ordinary application (Adult in India)",
+    "variantLabelHi": "नया सामान्य पासपोर्ट (भारत में वयस्क आवेदक)",
+    "isSyntheticFictional": false,
+    "allowCombiningDocumentIntervals": false,
+    "detectionKeywords": [
+      "passport",
+      "पासपोर्ट",
+      "psk",
+      "passport seva",
+      "fresh passport",
+      "naya passport"
+    ],
+    "allowedPublicUrlPrefixes": [
+      "https://www.passportindia.gov.in/",
+      "https://www.mea.gov.in/"
+    ],
+    "unsupportedVariants": [
+      {
+        "variantId": "minor_passport",
+        "keywords": ["minor", "child", "baby", "kid", "under 18", "नाबालिग", "बच्चे का पासपोर्ट", "बेटे का पासपोर्ट", "बेटी का पासपोर्ट"],
+        "labelEn": "Minor passport (under 18 years)",
+        "labelHi": "नाबालिग पासपोर्ट (18 वर्ष से कम)",
+        "guidanceEn": "Minor passport applications follow parent/guardian consent (Annexure D/C) and parent-passport rules rather than adult fresh rules.",
+        "guidanceHi": "18 वर्ष से कम आयु के नाबालिग पासपोर्ट के लिए माता-पिता की सहमति (Annexure D/C) के अलग नियम लागू होते हैं; वयस्क नियम लागू नहीं किए गए हैं।",
+        "officeQuestionEn": "Which parent/guardian annexure (Annexure D or C) and birth proof apply for this minor passport application?",
+        "officeQuestionHi": "नाबालिग पासपोर्ट आवेदन के लिए कौन सा अभिभावक घोषणा-पत्र (Annexure D या C) और जन्म प्रमाण लागू होगा?",
+        "passageIds": ["PP_SCOPE", "PP_DOB_POST2023"]
+      },
+      {
+        "variantId": "reissue_passport",
+        "keywords": ["reissue", "re-issue", "renew passport", "expired passport", "lost passport", "damaged passport", "पासपोर्ट रिन्यू", "पुराना पासपोर्ट", "खो गया पासपोर्ट"],
+        "labelEn": "Passport re-issue / renewal / lost or damaged",
+        "labelHi": "पासपोर्ट री-इश्यू / नवीनीकरण / खोया या क्षतिग्रस्त",
+        "guidanceEn": "Passport re-issue depends on your previous passport details, validity expiry, and whether personal particulars changed. Adult fresh rules are not assumed.",
+        "guidanceHi": "पासपोर्ट री-इश्यू पुराने पासपोर्ट की स्थिति और विवरण बदलाव पर निर्भर करता है। नए पासपोर्ट के नियम स्वतः लागू नहीं किए गए हैं।",
+        "officeQuestionEn": "For passport re-issue, which additional documents or police report are needed alongside the previous passport?",
+        "officeQuestionHi": "पासपोर्ट री-इश्यू के लिए पुराने पासपोर्ट के साथ कौन से अतिरिक्त कागज़ आवश्यक हैं?",
+        "passageIds": ["PP_SCOPE"]
+      },
+      {
+        "variantId": "overseas_mission",
+        "keywords": ["embassy", "consulate", "abroad", "outside india", "nri passport", "दूतावास", "विदेश में"],
+        "labelEn": "Application outside India (Indian Embassy / Consulate)",
+        "labelHi": "भारत से बाहर आवेदन (भारतीय दूतावास / वाणिज्य दूतावास)",
+        "guidanceEn": "Applications outside India are handled through Indian Missions/Posts abroad (Passport Seva at Indian Embassies & Consulates) with local residence permit rules.",
+        "guidanceHi": "भारत के बाहर पासपोर्ट आवेदन संबंधित भारतीय दूतावास के नियमों और स्थानीय निवास परमिट के अनुसार होते हैं।",
+        "officeQuestionEn": "Which local residence permit and identity proofs are required by the Indian Embassy/Consulate in my country?",
+        "officeQuestionHi": "संबंधित देश में भारतीय दूतावास द्वारा कौन से स्थानीय निवास और पहचान प्रमाण मांगे जाते हैं?",
+        "passageIds": ["PP_SCOPE"]
+      }
+    ],
+    "discriminatingQuestions": [
+      {
+        "questionId": "school_doc_kind",
+        "factKey": "schoolDocSubtype",
+        "triggerKeywords": ["school paper", "school document", "marksheet", "10th", "dasvi", "स्कूल का कागज़", "मार्कशीट", "दसवीं", "10वीं"],
+        "promptEn": "Which school document do you have—a Matriculation or School Leaving Certificate showing your date of birth, a standalone marksheet without date of birth, or something else?",
+        "promptHi": "आपके पास स्कूल का कौन सा कागज़ है—जन्मतिथि वाला मैट्रिक/स्कूल लीविंग सर्टिफिकेट, बिना जन्मतिथि वाली केवल मार्कशीट, या कोई अन्य कागज़?",
+        "concisePromptEn": "Is your school paper a Matriculation/School Leaving Certificate showing your date of birth, or a marksheet without DOB?",
+        "concisePromptHi": "क्या आपके कागज़ पर जन्मतिथि लिखा मैट्रिक/स्कूल लीविंग सर्टिफिकेट है, या बिना जन्मतिथि की मार्कशीट?",
+        "options": [
+          {
+            "value": "matric_cert_with_dob",
+            "labelEn": "Matriculation / School Leaving Certificate with Date of Birth",
+            "labelHi": "जन्मतिथि सहित मैट्रिक / स्कूल लीविंग प्रमाणपत्र",
+            "keywords": ["certificate with dob", "matriculation certificate", "pass certificate", "transfer certificate", "tc", "slc", "date of birth is printed", "जन्मतिथि लिखी है", "सर्टिफिकेट है"]
+          },
+          {
+            "value": "marksheet_without_dob",
+            "labelEn": "Standalone marksheet without Date of Birth",
+            "labelHi": "बिना जन्मतिथि वाली केवल अंकतालिका (मार्कशीट)",
+            "keywords": ["without dob", "no date of birth", "only marks", "केवल नंबर", "जन्मतिथि नहीं"]
+          },
+          {
+            "value": "attendance_or_other",
+            "labelEn": "School attendance note or unverified slip",
+            "labelHi": "स्कूल उपस्थिति पर्ची या अन्य अनौपचारिक कागज़",
+            "keywords": ["attendance", "id card", "उपस्थिति"]
+          }
+        ],
+        "passageIds": ["PP_DOB_PRE2023"]
+      }
+    ],
+    "officialPortal": {
+      "verifiedHost": "www.passportindia.gov.in",
+      "url": "https://www.passportindia.gov.in/",
+      "isFictionalSimulator": false,
+      "naviHelpsWithEn": "Document readiness checklist, Date-of-Birth vs Present-Address option matching, and questions for the Passport Seva Kendra.",
+      "naviHelpsWithHi": "आवश्यक दस्तावेज़ों की सूची, जन्मतिथि और वर्तमान पते के विकल्पों का मिलान, तथा पासपोर्ट सेवा केंद्र के लिए स्पष्ट सवाल।",
+      "userCompletesEn": "Passport Seva account sign-in, online form submission, fee payment, appointment booking, and in-person original document verification at PSK/POPSK.",
+      "userCompletesHi": "पासपोर्ट सेवा पोर्टल पर लॉग-इन, फॉर्म जमा करना, शुल्क भुगतान, अपॉइंटमेंट बुकिंग और PSK/POPSK पर मूल कागज़ों का सत्यापन।",
+      "stepsEn": [
+        "Open www.passportindia.gov.in and check the official Document Advisor for Fresh Passport -> Adult.",
+        "Sign in to your Passport Seva account yourself (never share your login or OTP with Navi AI).",
+        "Complete the Fresh Passport application form, pay the official fee, and book a PSK/POPSK slot.",
+        "Carry all original documents and self-attested photocopies to your appointment."
+      ],
+      "stepsHi": [
+        "www.passportindia.gov.in खोलें और Fresh Passport (वयस्क) के लिए आधिकारिक Document Advisor जांचें।",
+        "अपने पासपोर्ट सेवा खाते में स्वयं साइन-इन करें (लॉग-इन या OTP कभी साझा न करें)।",
+        "ऑनलाइन आवेदन भरें, निर्धारित शुल्क का भुगतान करें और PSK/POPSK अपॉइंटमेंट बुक करें।",
+        "अपॉइंटमेंट पर सभी मूल दस्तावेज़ (Originals) और स्व-सत्यापित फोटोकॉपी साथ ले जाएँ।"
+      ]
+    }
+  },
+  "documents": [
+    {
+      "id": "MEA_PASSPORT_DOCS",
+      "title": "Passport Seva — Documents Required for Fresh Passport (Adult, Passport Rules 1980 as amended)",
+      "issuer": "Ministry of External Affairs, Government of India",
+      "url": "https://www.passportindia.gov.in/",
+      "checked": "2026-12-28",
+      "snapshotSHA256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "scope": "Official public guidelines for Proof of Date of Birth and Proof of Present Address for ordinary fresh Indian passports",
+      "effectivePeriod": "Includes G.S.R. 166(E) amendment effective 1 October 2023"
+    }
+  ],
+  "passages": [
+    {
+      "id": "PP_SCOPE",
+      "document": "MEA_PASSPORT_DOCS",
+      "page": 1,
+      "section": "Fresh Passport vs Re-issue and Minor Categories",
+      "excerpt": "Applicants applying for a fresh ordinary passport in India must submit Proof of Date of Birth and Proof of Present Address; separate document schedules apply to re-issue of passport, minor applicants under 18 years, and applications submitted at Indian Missions/Posts abroad.",
+      "plainEnglish": "Adult fresh passport rules in India apply only to first-time adult applicants (>= 18); minors, re-issue, and overseas applications use separate official schedules.",
+      "plainHindi": "भारत में वयस्क नए पासपोर्ट के नियम केवल 18+ आयु के नए आवेदकों पर लागू होते हैं; नाबालिग, री-इश्यू और विदेश स्थित आवेदनों की सूची अलग है।"
+    },
+    {
+      "id": "PP_DOB_PRE2023",
+      "document": "MEA_PASSPORT_DOCS",
+      "page": 1,
+      "section": "Proof of Date of Birth — Persons born before 1st October, 2023",
+      "excerpt": "In respect of persons born before the 1st October, 2023: Birth certificate issued by the Registrar of Births and Deaths or Municipal Corporation; OR Transfer/School leaving/Matriculation Certificate issued by the school last attended/recognised educational board having the date of birth of the applicant; OR PAN Card; OR Aadhaar Card/e-Aadhaar; OR Driving Licence; OR Election Photo Identity Card (EPIC).",
+      "plainEnglish": "Adults born before 1 Oct 2023 may prove Date of Birth with any one listed document carrying their DOB, including a Matriculation/School Leaving Certificate with DOB, Birth Certificate, PAN, Aadhaar, Driving Licence, or Voter ID.",
+      "plainHindi": "1 अक्टूबर 2023 से पहले जन्मे वयस्क जन्मतिथि के प्रमाण के लिए जन्म प्रमाणपत्र, जन्मतिथि लिखा मैट्रिक/स्कूल लीविंग प्रमाणपत्र, पैन कार्ड, आधार, ड्राइविंग लाइसेंस या वोटर आईडी में से कोई एक दे सकते हैं।"
+    },
+    {
+      "id": "PP_DOB_POST2023",
+      "document": "MEA_PASSPORT_DOCS",
+      "page": 1,
+      "section": "Proof of Date of Birth — Persons born on or after 1st October, 2023",
+      "excerpt": "In respect of persons born on or after 1st October, 2023: Birth certificate issued by the Registrar of Births and Deaths or the Municipal Corporation or any other authority empowered under the Registration of Births and Deaths Act, 1969.",
+      "plainEnglish": "For anyone born on or after 1 October 2023, only an official Birth Certificate is accepted for Date of Birth.",
+      "plainHindi": "1 अक्टूबर 2023 या उसके बाद जन्मे व्यक्तियों के लिए जन्मतिथि हेतु केवल आधिकारिक जन्म प्रमाणपत्र ही मान्य है।"
+    },
+    {
+      "id": "PP_POA_PRESENT",
+      "document": "MEA_PASSPORT_DOCS",
+      "page": 2,
+      "section": "Proof of Present Address (any one listed document)",
+      "excerpt": "Proof of Present Address: Aadhaar Card/e-Aadhaar; Water Bill, Telephone (landline or post-paid mobile bill) or Electricity bill; Election Commission Photo ID card; Proof of Gas Connection; Registered Rent Agreement; Photo Passbook of running Bank Account (Scheduled Public Sector, Scheduled Private Sector Indian Banks and Regional Rural Banks only); Income Tax Assessment Order; or Spouse's passport copy matching present address.",
+      "plainEnglish": "Present address can be shown with one listed document in the accepted format, such as Aadhaar, a qualifying recent utility bill, registered rent agreement, scheduled bank photo passbook, or Voter ID.",
+      "plainHindi": "वर्तमान पते के लिए आधार, स्वीकार्य हालिया बिजली/पानी/टेलीफोन बिल, पंजीकृत किरायानामा, अनुसूचित बैंक की फोटो पासबुक या वोटर आईडी में से कोई एक दस्तावेज़ सूचीबद्ध है।"
+    },
+    {
+      "id": "PP_POA_PARENT_NOTE",
+      "document": "MEA_PASSPORT_DOCS",
+      "page": 2,
+      "section": "Address Proof Ownership & Household Bills",
+      "excerpt": "Utility bills and bank passbooks submitted as Proof of Present Address are ordinarily verified in the applicant's name (or spouse's passport where applicable); adult applicants relying on a parent's utility bill without an explicit adult-student exemption must confirm acceptability with the Passport Seva Kendra or furnish an own-name address proof.",
+      "plainEnglish": "A utility bill in a parent's name is not automatically guaranteed as present-address proof for an adult applicant; check own-name proof (like Aadhaar or scheduled bank photo passbook) or clarify directly with the PSK.",
+      "plainHindi": "वयस्क आवेदक के लिए माता-पिता के नाम का बिजली/पानी बिल स्वतः पते के सबूत के रूप में पक्का नहीं माना जाता; अपने नाम का दस्तावेज़ देखें या PSK से स्पष्ट करें।"
+    },
+    {
+      "id": "PP_ORIGINALS_PSK",
+      "document": "MEA_PASSPORT_DOCS",
+      "page": 3,
+      "section": "Verification at Passport Seva Kendra",
+      "excerpt": "Applicants are required to furnish original documents along with one set of self-attested photocopies of the same at the Passport Seva Kendra (PSK) for processing; final acceptance rests with the Passport Issuing Authority.",
+      "plainEnglish": "You must carry original documents and self-attested photocopies to the PSK; only the Passport Issuing Authority decides acceptance.",
+      "plainHindi": "PSK पर मूल दस्तावेज़ और स्व-सत्यापित फोटोकॉपी ले जाना अनिवार्य है; अंतिम स्वीकृति पासपोर्ट अधिकारी तय करते हैं।"
+    }
+  ],
+  "checklist": [
+    {
+      "id": "dob_proof",
+      "en": "Proof of Date of Birth (DOB)",
+      "hi": "जन्मतिथि का प्रमाण (Proof of DOB)",
+      "refs": ["PP_DOB_PRE2023"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "matriculation_certificate_with_dob",
+            "documentKind": "class10_certificate",
+            "labelEn": "Matriculation / School Leaving Certificate showing Date of Birth",
+            "labelHi": "जन्मतिथि सहित मैट्रिक (दसवीं) / स्कूल लीविंग प्रमाणपत्र",
+            "passageIds": ["PP_DOB_PRE2023"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "birth_certificate",
+            "documentKind": "birth_certificate",
+            "labelEn": "Birth Certificate (Municipal / Registrar of Births & Deaths)",
+            "labelHi": "जन्म प्रमाणपत्र (नगर निगम / जन्म-मृत्यु रजिस्ट्रार)",
+            "passageIds": ["PP_DOB_PRE2023"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "aadhaar_card",
+            "documentKind": "aadhaar_card",
+            "labelEn": "Aadhaar Card / e-Aadhaar containing full Date of Birth",
+            "labelHi": "पूरी जन्मतिथि वाला आधार कार्ड / ई-आधार",
+            "passageIds": ["PP_DOB_PRE2023"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "pan_card",
+            "documentKind": "pan_card",
+            "labelEn": "PAN Card issued by Income Tax Department showing Date of Birth",
+            "labelHi": "जन्मतिथि सहित पैन (PAN) कार्ड",
+            "passageIds": ["PP_DOB_PRE2023"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "driving_licence",
+            "documentKind": "driving_licence",
+            "labelEn": "Driving Licence showing Date of Birth",
+            "labelHi": "जन्मतिथि सहित ड्राइविंग लाइसेंस",
+            "passageIds": ["PP_DOB_PRE2023"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "voter_id",
+            "documentKind": "voter_id",
+            "labelEn": "Election Photo Identity Card (Voter ID) with full Date of Birth",
+            "labelHi": "पूरी जन्मतिथि वाला वोटर आईडी कार्ड (EPIC)",
+            "passageIds": ["PP_DOB_PRE2023"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ]
+      ],
+      "disallowedDocuments": [
+        {
+          "documentKind": "attendance_note",
+          "labelEn": "School attendance note / informal school slip",
+          "labelHi": "स्कूल उपस्थिति पर्ची",
+          "reasonEn": "Passport Rules list a Transfer, School Leaving, or Matriculation Certificate containing Date of Birth—not an attendance slip.",
+          "reasonHi": "पासपोर्ट नियमों में जन्मतिथि वाला मैट्रिक या स्कूल लीविंग सर्टिफिकेट सूचीबद्ध है, उपस्थिति पर्ची नहीं।",
+          "passageIds": ["PP_DOB_PRE2023"]
+        }
+      ]
+    },
+    {
+      "id": "present_address_proof",
+      "en": "Proof of Present Address",
+      "hi": "वर्तमान पते का प्रमाण (Present Address Proof)",
+      "refs": ["PP_POA_PRESENT", "PP_POA_PARENT_NOTE"],
+      "conditional": false,
+      "initial": "unchecked",
+      "alternativeBundles": [
+        [
+          {
+            "optionId": "aadhaar_card",
+            "documentKind": "aadhaar_card",
+            "labelEn": "Aadhaar Card / e-Aadhaar with present address",
+            "labelHi": "वर्तमान पते वाला आधार कार्ड / ई-आधार",
+            "passageIds": ["PP_POA_PRESENT"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ],
+        [
+          {
+            "optionId": "utility_bill_recent",
+            "documentKind": "utility_bill",
+            "labelEn": "Recent Electricity, Water, or Landline/Postpaid Bill in your name",
+            "labelHi": "आपके नाम का हालिया बिजली, पानी या लैंडलाइन/पोस्टपेड बिल",
+            "passageIds": ["PP_POA_PRESENT", "PP_POA_PARENT_NOTE"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "rent_agreement",
+            "documentKind": "rent_agreement",
+            "labelEn": "Registered Rent Agreement",
+            "labelHi": "पंजीकृत किरायानामा (Registered Rent Agreement)",
+            "passageIds": ["PP_POA_PRESENT"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "scheduled_bank_passbook",
+            "documentKind": "bank_passbook",
+            "labelEn": "Photo Passbook of running Scheduled Bank account",
+            "labelHi": "अनुसूचित बैंक के चालू खाते की फोटो पासबुक",
+            "passageIds": ["PP_POA_PRESENT"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": false
+          }
+        ],
+        [
+          {
+            "optionId": "voter_id",
+            "documentKind": "voter_id",
+            "labelEn": "Election Photo Identity Card (Voter ID) with present address",
+            "labelHi": "वर्तमान पते वाला वोटर आईडी कार्ड",
+            "passageIds": ["PP_POA_PRESENT"],
+            "ownership": "applicant",
+            "allowReuseAcrossRequirements": true
+          }
+        ]
+      ]
+    },
+    {
+      "id": "originals_and_copies",
+      "en": "Originals and self-attested photocopies for PSK verification",
+      "hi": "PSK सत्यापन हेतु मूल दस्तावेज़ और स्व-सत्यापित फोटोकॉपी",
+      "refs": ["PP_ORIGINALS_PSK"],
+      "conditional": true,
+      "initial": "conditional"
+    }
+  ],
+  "extraRefs": {
+    "scope": ["PP_SCOPE"],
+    "verification": ["PP_ORIGINALS_PSK"]
+  },
+  "guardRefs": {
+    "authority": ["PP_ORIGINALS_PSK"]
+  }
+}

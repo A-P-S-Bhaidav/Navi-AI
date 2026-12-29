@@ -1,9 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
-import { loadActiveServicePack, ServicePackError, type LoadedServiceModule } from '@/services/packLoader';
+import {
+  loadActiveServicePack,
+  ServicePackError,
+  type LoadedServiceModule,
+} from '@/services/packLoader';
+import { ServiceRegistry } from '@/services/registry';
 import { projectCaseState } from '@/domain/engine';
+import { buildCompactSpeechPlan } from '@/domain/speechPlan';
+import { projectUniversalTaskToCaseProjection } from '@/domain/multiTaskEngine';
 import { DEMO_SIMULATED_CLIPS } from '@/providers/adapters';
 import { getServerConfig, ConfigValidationError, type ServerConfig } from './config';
+import { resolveDeploymentCapabilities, type DeploymentCapabilities } from './policy';
 import {
   deriveCsrfToken,
   derivePseudonymousNetworkKey,
@@ -15,6 +23,7 @@ import {
   verifySameOriginRequest,
 } from './security';
 import {
+  computeSessionLifecycleStatus,
   getActiveSessionStore,
   StoreUnavailableError,
   type RateLimitOperation,
@@ -25,6 +34,8 @@ import {
 export interface AuthenticatedContext {
   requestId: string;
   config: ServerConfig;
+  capabilities: DeploymentCapabilities;
+  registry: ServiceRegistry | null;
   store: SessionStore;
   packModule: LoadedServiceModule;
   sessionHash: string;
@@ -37,22 +48,60 @@ export function createRequestId(): string {
   return `req_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 }
 
+function isUniversalMultiTaskActive(record: StoredSessionRecord): boolean {
+  if (!record.multiTask) return false;
+  const active = record.multiTask.tasks[record.multiTask.activeTaskId];
+  if (!active) return false;
+  if (active.intent === 'cited_only_inquiry') return true;
+  return Boolean(
+    active.serviceKey && active.serviceKey.serviceId !== 'delhi-wcd-widow-new',
+  );
+}
+
+export function computeEffectiveProjection(
+  record: StoredSessionRecord,
+  packModule: LoadedServiceModule,
+  config: ServerConfig,
+) {
+  const isSimulated =
+    config.providerMode === 'fixture' ||
+    config.gates.paidProviderKillSwitch ||
+    !config.gates.enablePaidSarvam;
+
+  if (isUniversalMultiTaskActive(record) && record.multiTask) {
+    const activeTask = record.multiTask.tasks[record.multiTask.activeTaskId];
+    const effectiveMod =
+      activeTask?.intent === 'cited_only_inquiry' ? null : packModule;
+    return projectUniversalTaskToCaseProjection(
+      effectiveMod,
+      record.multiTask,
+      record.state,
+      isSimulated,
+    );
+  }
+
+  return projectCaseState(packModule, record.state, isSimulated);
+}
+
 export function registerPermittedResponse(
   record: StoredSessionRecord,
   packModule: LoadedServiceModule,
   config: ServerConfig,
 ) {
-  const proj = projectCaseState(
-    packModule,
-    record.state,
-    config.providerMode === 'fixture',
-  );
+  const proj = computeEffectiveProjection(record, packModule, config);
+  const speechPlan = buildCompactSpeechPlan(record.state, proj);
   record.permittedResponses[proj.responseId] = {
     revision: proj.revision,
-    textHi: proj.spokenReplyHi,
-    textEn: proj.spokenReplyEn,
-    conciseHi: proj.conciseSpokenReplyHi,
-    conciseEn: proj.conciseSpokenReplyEn,
+    textHi: speechPlan.detailedHi,
+    textEn: speechPlan.detailedEn,
+    conciseHi:
+      config.sarvamBudget.defaultReply === 'concise'
+        ? speechPlan.compactHi
+        : proj.conciseSpokenReplyHi,
+    conciseEn:
+      config.sarvamBudget.defaultReply === 'concise'
+        ? speechPlan.compactEn
+        : proj.conciseSpokenReplyEn,
     createdAtMs: Date.now(),
   };
   return proj;
@@ -65,16 +114,79 @@ export function buildClientSessionPayload(
   csrfToken: string,
   extra?: Record<string, unknown>,
 ) {
-  const projection = projectCaseState(
-    packModule,
-    record.state,
-    config.providerMode === 'fixture',
+  const capabilities = resolveDeploymentCapabilities(config);
+  const projection = computeEffectiveProjection(record, packModule, config);
+  const speechPlan = buildCompactSpeechPlan(record.state, projection);
+  const lifecycle = computeSessionLifecycleStatus(
+    record,
+    capabilities.idleTtlSeconds * 1000,
   );
+
+  let availableServices:
+    | Array<{
+        serviceId: string;
+        version: string;
+        titleEn: string;
+        titleHi: string;
+        variantLabelEn: string;
+        variantLabelHi: string;
+        isSyntheticFictional: boolean;
+      }>
+    | undefined;
+
+  if (capabilities.allowMultiService) {
+    const reg = new ServiceRegistry(config);
+    availableServices = reg.listAvailableServices().map((m) => ({
+      serviceId: m.pack.id,
+      version: m.pack.version,
+      titleEn: m.serviceTitleEn,
+      titleHi: m.serviceTitleHi,
+      variantLabelEn: m.metadata.variantLabelEn,
+      variantLabelHi: m.metadata.variantLabelHi,
+      isSyntheticFictional: m.metadata.isSyntheticFictional,
+    }));
+  }
+
+  const activeUniversalTask = record.multiTask
+    ? record.multiTask.tasks[record.multiTask.activeTaskId] ?? null
+    : null;
+
   return {
     revision: projection.revision,
     responseId: projection.responseId,
     csrfToken,
     projection,
+    speechPlan,
+    lifecycle,
+    deploymentPolicy: capabilities.policy,
+    capabilities: {
+      allowMultiService: capabilities.allowMultiService,
+      allowLocalDocumentReview: capabilities.allowLocalDocumentReview,
+      allowPortalGuidance: capabilities.allowPortalGuidance,
+      allowExtensionPairing: capabilities.allowExtensionPairing,
+      allowPracticePortalSimulator: capabilities.allowPracticePortalSimulator,
+    },
+    availableServices,
+    multiTaskSummary: activeUniversalTask
+      ? {
+          activeTaskId: activeUniversalTask.taskId,
+          parentTaskId: activeUniversalTask.parentTaskId,
+          coverageLevel: activeUniversalTask.coverageLevel,
+          intent: activeUniversalTask.intent,
+          pendingCrossTaskConsentItems:
+            activeUniversalTask.plan?.pendingCrossTaskConsentItems ?? [],
+          portalGuidance: packModule.metadata.officialPortal ?? null,
+        }
+      : {
+          activeTaskId: 'primary',
+          parentTaskId: null,
+          coverageLevel: 'supported_preparation' as const,
+          intent: 'checklist_preparation' as const,
+          pendingCrossTaskConsentItems: [],
+          portalGuidance: capabilities.allowPortalGuidance
+            ? packModule.metadata.officialPortal ?? null
+            : null,
+        },
     // Expose selectable simulated clips ONLY in demo + fixture mode (Section 5.4)
     simulatedClips:
       config.packMode === 'demo' && config.providerMode === 'fixture'
@@ -92,19 +204,34 @@ export async function guardAuthenticatedRoute(
   req: NextRequest,
   options: {
     mutating: boolean;
+    touchIdleOnRead?: boolean;
     rateLimitOp?: RateLimitOperation;
   },
-): Promise<{ ok: true; ctx: AuthenticatedContext } | { ok: false; response: ReturnType<typeof jsonError> }> {
+): Promise<
+  | { ok: true; ctx: AuthenticatedContext }
+  | { ok: false; response: ReturnType<typeof jsonError> }
+> {
   const requestId = createRequestId();
 
   let config: ServerConfig;
-  let packModule: LoadedServiceModule;
+  let capabilities: DeploymentCapabilities;
+  let registry: ServiceRegistry | null = null;
+  let defaultPackModule: LoadedServiceModule;
   try {
     config = getServerConfig();
-    packModule = loadActiveServicePack({
-      packMode: config.packMode,
-      appOrigin: config.appOrigin,
-    });
+    capabilities = resolveDeploymentCapabilities(config);
+    if (capabilities.allowMultiService) {
+      registry = new ServiceRegistry(config);
+      defaultPackModule = loadActiveServicePack({
+        packMode: config.packMode,
+        appOrigin: config.appOrigin,
+      });
+    } else {
+      defaultPackModule = loadActiveServicePack({
+        packMode: config.packMode,
+        appOrigin: config.appOrigin,
+      });
+    }
   } catch (err) {
     if (err instanceof ConfigValidationError || err instanceof ServicePackError) {
       return {
@@ -153,9 +280,13 @@ export async function guardAuthenticatedRoute(
     if (!verifyCsrfToken(providedCsrf, sessionHash, config.sessionSecret)) {
       return {
         ok: false,
-        response: jsonError(403, 'INVALID_CSRF', 'Security token mismatch. Refresh the page.', requestId, {
-          retryable: false,
-        }),
+        response: jsonError(
+          403,
+          'INVALID_CSRF',
+          'Security token mismatch. Refresh the page.',
+          requestId,
+          { retryable: false },
+        ),
       };
     }
   }
@@ -180,7 +311,8 @@ export async function guardAuthenticatedRoute(
       }
     }
 
-    const session = await store.getSession(sessionHash, options.mutating);
+    const touchIdle = options.touchIdleOnRead ?? options.mutating;
+    const session = await store.getSession(sessionHash, touchIdle);
     if (!session) {
       return {
         ok: false,
@@ -194,8 +326,28 @@ export async function guardAuthenticatedRoute(
       };
     }
 
-    // Verify pinned pack version matches current loaded pack (Section 2: "Pin each session to a version. If withdrawn, stop the session and offer a clean restart.")
+    let packModule: LoadedServiceModule | null = null;
+    try {
+      if (registry && capabilities.allowMultiService) {
+        packModule = registry.resolve({
+          serviceId: session.state.packId,
+          version: session.state.packVersion,
+        });
+      } else {
+        packModule =
+          session.state.packId === defaultPackModule.pack.id ? defaultPackModule : null;
+      }
+    } catch (err) {
+      if (err instanceof ServicePackError) {
+        packModule = null;
+      } else {
+        throw err;
+      }
+    }
+
+    // Verify pinned pack version & checksum match loaded pack (Section 2 & 5.3)
     if (
+      !packModule ||
       session.state.packId !== packModule.pack.id ||
       session.state.packVersion !== packModule.pack.version ||
       session.state.packChecksum !== packModule.checksum
@@ -218,6 +370,8 @@ export async function guardAuthenticatedRoute(
       ctx: {
         requestId,
         config,
+        capabilities,
+        registry,
         store,
         packModule,
         sessionHash,
@@ -241,7 +395,12 @@ export async function guardAuthenticatedRoute(
     }
     return {
       ok: false,
-      response: jsonError(503, 'INTERNAL_ERROR', 'Temporary server issue. Please try again.', requestId),
+      response: jsonError(
+        503,
+        'INTERNAL_ERROR',
+        'Temporary server issue. Please try again.',
+        requestId,
+      ),
     };
   }
 }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { loadActiveServicePack, ServicePackError } from '@/services/packLoader';
 import { createInitialCaseState } from '@/domain/engine';
 import { getServerConfig, ConfigValidationError } from '@/server/config';
+import { resolveDeploymentCapabilities } from '@/server/policy';
 import {
   attachSessionCookie,
   deriveCsrfToken,
@@ -21,6 +22,8 @@ import {
   StoreUnavailableError,
   type StoredSessionRecord,
 } from '@/server/store';
+import { getActiveProviderBudgetService } from '@/server/budget';
+import { purgeSessionDocumentManager } from '@/app/api/v1/documents/route';
 import {
   buildClientSessionPayload,
   createRequestId,
@@ -116,6 +119,8 @@ export async function POST(req: NextRequest) {
     if (oldToken) {
       const oldHash = hashSessionToken(oldToken, config.sessionSecret);
       await store.deleteSession(oldHash);
+      purgeSessionDocumentManager(oldHash);
+      await getActiveProviderBudgetService(config).unlinkCase(oldHash);
     }
 
     const token = generateOpaqueSessionToken();
@@ -179,10 +184,27 @@ export async function GET(req: NextRequest) {
   const startMs = performance.now();
   try {
     const cfg = getServerConfig();
+    loadActiveServicePack({ packMode: cfg.packMode, appOrigin: cfg.appOrigin });
     if (!readSessionTokenFromRequest(req, cfg)) {
       const requestId = createRequestId();
+      const caps = resolveDeploymentCapabilities(cfg);
       return NextResponse.json(
-        { active: false },
+        {
+          active: false,
+          deploymentPolicy: caps.policy,
+          capabilities: {
+            allowMultiService: caps.allowMultiService,
+            allowLocalDocumentReview: caps.allowLocalDocumentReview,
+            allowPortalGuidance: caps.allowPortalGuidance,
+            allowExtensionPairing: caps.allowExtensionPairing,
+            allowPracticePortalSimulator: caps.allowPracticePortalSimulator,
+          },
+          isSimulatedProvider:
+            cfg.providerMode === 'fixture' ||
+            cfg.gates.paidProviderKillSwitch ||
+            !cfg.gates.enablePaidSarvam,
+          isDemoPack: cfg.packMode === 'demo',
+        },
         {
           status: 200,
           headers: {
@@ -192,7 +214,16 @@ export async function GET(req: NextRequest) {
         },
       );
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof ConfigValidationError || err instanceof ServicePackError) {
+      return jsonError(
+        503,
+        err.code,
+        'Service configuration or approved pack is unavailable. Failing closed.',
+        createRequestId(),
+        { retryable: false },
+      );
+    }
     // Fall through to guardAuthenticatedRoute for canonical 503 error response
   }
 
@@ -263,6 +294,8 @@ export async function DELETE(req: NextRequest) {
         });
       }
       await store.deleteSession(sessionHash);
+      purgeSessionDocumentManager(sessionHash);
+      await getActiveProviderBudgetService(config).unlinkCase(sessionHash);
     } catch (err) {
       if (err instanceof StoreUnavailableError) {
         const failRes = jsonError(

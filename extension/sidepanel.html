@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Navi AI Practice Form Helper</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="sp-header">
+    <div class="sp-brand">NAVI AI · PRACTICE HELPER</div>
+    <div class="sp-sub">Scoped to 127.0.0.1:3200 (Fictional Portal)</div>
+  </header>
+
+  <main class="sp-main">
+    <section class="sp-card" aria-labelledby="status-heading">
+      <h1 id="status-heading" class="sp-h1">Current tab check</h1>
+      <p id="tab-status-text" class="sp-body">Click "Check current tab" on the River Library practice form.</p>
+      <button type="button" id="inspect-btn" class="sp-btn-secondary">Check current tab</button>
+    </section>
+
+    <section class="sp-card" aria-labelledby="pair-heading">
+      <h2 id="pair-heading" class="sp-h2">Approved fields to preview</h2>
+      <div class="sp-field">
+        <label for="pair-variant">
+          <input type="checkbox" id="approve-variant" checked />
+          Application type
+        </label>
+        <select id="pair-variant">
+          <option value="adult_new">New adult membership</option>
+          <option value="renewal_unchanged">Renewal (unchanged)</option>
+        </select>
+      </div>
+
+      <div class="sp-field">
+        <label for="pair-branch">
+          <input type="checkbox" id="approve-branch" checked />
+          Branch preference
+        </label>
+        <select id="pair-branch">
+          <option value="central_river">Central River Branch</option>
+          <option value="north_dock">North Dock Branch</option>
+          <option value="east_garden">East Garden Branch</option>
+        </select>
+      </div>
+
+      <p class="sp-note">
+        Excluded by policy: Sign-in, OTP / Identity token, file picker attachments, and final declaration.
+      </p>
+
+      <div class="sp-actions">
+        <button type="button" id="approve-fill-btn" class="sp-btn-primary">Approve &amp; fill selected</button>
+        <button type="button" id="revoke-btn" class="sp-btn-secondary">Revoke permission</button>
+      </div>
+    </section>
+
+    <section class="sp-card" id="result-box" aria-live="polite" hidden>
+      <h2 class="sp-h2">Helper status</h2>
+      <div id="result-text" class="sp-body"></div>
+    </section>
+  </main>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
