@@ -8,6 +8,7 @@ import type { ExtractionResult, Locale } from '@/domain/types';
 import type { ServerConfig } from '@/server/config';
 import { synthesizeCleanWavBuffer } from './wav';
 import { getGlobalProviderSpy } from './spy';
+import { createVoiceTraceRef, recordVoiceTrace } from '@/server/voiceTrace';
 
 export class ProviderOperationError extends Error {
   public readonly code: string;
@@ -396,12 +397,15 @@ export async function transcribeAudioTurn(
     audioBuffer: Buffer;
     mimeType: string;
     durationSeconds: number;
+    languageHint?: 'hi' | 'en' | 'unknown';
+    traceRef?: string;
     fixtureClipId?: string | null;
     signal?: AbortSignal;
     fetchImpl?: typeof fetch;
   },
 ): Promise<TranscribeOutput> {
   const start = performance.now();
+  const traceRef = params.traceRef ?? createVoiceTraceRef();
 
   if (config.providerMode === 'fixture') {
     const clip = params.fixtureClipId
@@ -448,12 +452,19 @@ export async function transcribeAudioTurn(
           ? 'ogg'
           : 'webm';
 
+  const sarvamLangCode =
+    params.languageHint === 'en'
+      ? 'en-IN'
+      : params.languageHint === 'hi'
+        ? 'hi-IN'
+        : 'unknown';
+
   const buildForm = () => {
     const fd = new FormData();
     const blob = new Blob([new Uint8Array(params.audioBuffer)], { type: params.mimeType });
     fd.append('file', blob, `turn.${ext}`);
     fd.append('model', config.sarvam.sttModel);
-    fd.append('language_code', 'hi-IN');
+    fd.append('language_code', sarvamLangCode);
     fd.append('mode', config.sarvam.sttMode);
     return fd;
   };
@@ -513,8 +524,21 @@ export async function transcribeAudioTurn(
         );
       }
 
-      // Illustrative Sarvam Saaras rate: Rs. 0.49 per minute
-      const estimatedCostInr = (Math.max(1, params.durationSeconds) / 60) * 0.49;
+      // Illustrative Sarvam Saaras rate: Rs. 0.49 per minute (proportional to measured audio sent)
+      const estimatedCostInr = (Math.max(0.1, params.durationSeconds) / 60) * 0.49;
+
+      recordVoiceTrace({
+        traceRef,
+        phase: 'stt',
+        durationMs: Math.round(performance.now() - start),
+        byteCount: params.audioBuffer.byteLength,
+        audioDurationSeconds: params.durationSeconds,
+        normalizedMime: params.mimeType,
+        modelFamily: config.sarvam.sttModel,
+        errorClass: null,
+        httpStatus: 200,
+        providerDispatched: true,
+      });
 
       return {
         transcript,
@@ -894,11 +918,11 @@ export async function synthesizePermittedSpeech(
         body: JSON.stringify({
           text: params.text,
           language_code: langCode,
-          target_language_code: langCode,
           model: config.sarvam.ttsModel,
           speaker,
           pace,
           speech_sample_rate: 24000,
+          output_audio_codec: 'wav',
         }),
       },
       config.timeouts.ttsMs,
@@ -940,7 +964,32 @@ export async function synthesizePermittedSpeech(
       );
     }
 
-    const audioBuffer = Buffer.from(firstB64, 'base64');
+    const rawB64 = firstB64.trim();
+    if (!/^[A-Za-z0-9+/=\s]+$/.test(rawB64)) {
+      ttsCircuit.recordFailure();
+      throw new ProviderOperationError(
+        'TTS_MALFORMED_AUDIO',
+        'Spoken audio payload could not be decoded. Read your current answer on screen.',
+        503,
+        false,
+      );
+    }
+
+    const audioBuffer = Buffer.from(rawB64, 'base64');
+    // Validate returned audio container matches requested WAV codec (or valid MP3/Ogg header if codec overridden)
+    const isValidWav =
+      audioBuffer.byteLength >= 46 &&
+      audioBuffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      audioBuffer.subarray(8, 12).toString('ascii') === 'WAVE';
+    if (!isValidWav) {
+      ttsCircuit.recordFailure();
+      throw new ProviderOperationError(
+        'TTS_MALFORMED_AUDIO',
+        'Spoken audio returned an invalid audio container. Your written answer remains available.',
+        503,
+        false,
+      );
+    }
     ttsCircuit.recordSuccess();
 
     if (cacheEligible) {

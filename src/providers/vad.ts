@@ -1,8 +1,14 @@
 /**
  * Conservative PCM/WAV Voice Activity Detection (VAD), Leading/Trailing Silence Trimmer,
- * Negation-Clipping Quality Guard & Authoritative Server Duration Validator
- * (NAVI-UPGRADE.md Section 10.1, 10.4.A, 10.4.C & COST20, COST22, COST24, COST29).
+ * Negation-Clipping Quality Guard & Unified Authoritative Server Duration Validator
+ * (NAVI-REPAIR.md Section 3 & NAVI-UPGRADE.md Section 10.4.C).
  */
+import {
+  decodeAndCanonicalizeWav,
+  inspectBoundedCompressedDuration,
+  inspectNaviPcm,
+  PcmTransportError,
+} from './pcm';
 
 export interface SilenceTrimOptions {
   frameDurationMs?: number;
@@ -97,16 +103,28 @@ export function trimWavSilenceConservatively(
     throw new Error('INVALID_PCM_WAV_HEADER');
   }
 
-  const audioFormat = wavBuffer.readUInt16LE(20);
-  const channels = wavBuffer.readUInt16LE(22);
-  const sampleRate = wavBuffer.readUInt32LE(24);
-  const bitsPerSample = wavBuffer.readUInt16LE(34);
+  // If the WAV contains extra chunks (JUNK/LIST/fact), stereo channels, or non-16-bit depth,
+  // canonicalize it first so we NEVER assume PCM samples begin at byte 44 on multi-chunk WAVs!
+  const isDirect44Byte16BitMono =
+    wavBuffer.subarray(12, 16).toString('ascii') === 'fmt ' &&
+    wavBuffer.readUInt32LE(16) === 16 &&
+    wavBuffer.readUInt16LE(20) === 1 &&
+    wavBuffer.readUInt16LE(22) === 1 &&
+    wavBuffer.readUInt16LE(34) === 16 &&
+    wavBuffer.subarray(36, 40).toString('ascii') === 'data' &&
+    wavBuffer.readUInt32LE(40) === wavBuffer.byteLength - 44 &&
+    wavBuffer.readUInt32LE(24) >= 8000 &&
+    wavBuffer.readUInt32LE(24) <= 48000 &&
+    wavBuffer.readUInt32LE(28) === wavBuffer.readUInt32LE(24) * 2 &&
+    wavBuffer.readUInt16LE(32) === 2;
 
-  if (audioFormat !== 1 || channels !== 1 || bitsPerSample !== 16 || sampleRate < 8000) {
-    throw new Error('UNSUPPORTED_PCM_WAV_PARAMETERS');
-  }
+  const workingWav = isDirect44Byte16BitMono
+    ? wavBuffer
+    : decodeAndCanonicalizeWav(wavBuffer, 600, Math.max(4_194_304, wavBuffer.byteLength + 1024))
+        .canonicalWav;
 
-  const totalSamples = Math.floor((wavBuffer.byteLength - 44) / 2);
+  const sampleRate = workingWav.readUInt32LE(24);
+  const totalSamples = Math.floor((workingWav.byteLength - 44) / 2);
   const originalDurationSeconds = totalSamples / sampleRate;
   if (totalSamples === 0) {
     return {
@@ -137,7 +155,7 @@ export function trimWavSilenceConservatively(
     let sumSq = 0;
     const count = endSample - startSample;
     for (let s = startSample; s < endSample; s++) {
-      const val = wavBuffer.readInt16LE(44 + s * 2) / 32768;
+      const val = workingWav.readInt16LE(44 + s * 2) / 32768;
       sumSq += val * val;
     }
     const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
@@ -172,10 +190,14 @@ export function trimWavSilenceConservatively(
   const keptBytes = keptSamples * 2;
 
   const out = Buffer.alloc(44 + keptBytes);
-  wavBuffer.copy(out, 0, 0, 44);
+  workingWav.copy(out, 0, 0, 44);
   out.writeUInt32LE(36 + keptBytes, 4);
   out.writeUInt32LE(keptBytes, 40);
-  wavBuffer.copy(out, 44, 44 + keepStart * 2, 44 + keepEnd * 2);
+  workingWav.copy(out, 44, 44 + keepStart * 2, 44 + keepEnd * 2);
+
+  if (sampleRate === 16000) {
+    inspectNaviPcm(out, Math.max(25, Math.ceil(originalDurationSeconds) + 1), Math.max(4_194_304, out.byteLength + 64));
+  }
 
   const trimmedDurationSeconds = keptSamples / sampleRate;
   return {
@@ -252,10 +274,13 @@ export function validateAuthoritativeAudioForPaidStt(params: {
   errorCode?:
     | 'EMPTY_AUDIO'
     | 'PAYLOAD_TOO_LARGE'
+    | 'INVALID_WAV'
     | 'UNSUPPORTED_CODEC'
     | 'UNBOUNDED_OR_INVALID_DURATION'
     | 'DURATION_LIMIT_EXCEEDED';
   detectedMime?: 'audio/wav' | 'audio/webm' | 'audio/ogg' | 'audio/mp4';
+  canonicalWavBuffer?: Buffer;
+  exactDurationSeconds?: number;
   conservativeBillableSeconds?: number;
 } {
   const { buffer, maxBytes, maxSeconds } = params;
@@ -265,58 +290,55 @@ export function validateAuthoritativeAudioForPaidStt(params: {
   if (buffer.byteLength > maxBytes) {
     return { ok: false, errorCode: 'PAYLOAD_TOO_LARGE' };
   }
-  if (buffer.byteLength < 16) {
+  if (buffer.byteLength < 12) {
     return { ok: false, errorCode: 'UNSUPPORTED_CODEC' };
   }
 
-  // 1. RIFF WAVE PCM: exact header byteRate verification
+  // 1. RIFF WAVE PCM: strict chunk-aware frame & byte-rate validation + canonical 16 kHz mono re-encode
   if (
     buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
     buffer.subarray(8, 12).toString('ascii') === 'WAVE'
   ) {
-    if (buffer.byteLength < 44) {
-      return { ok: false, errorCode: 'UNBOUNDED_OR_INVALID_DURATION' };
+    try {
+      const decoded = decodeAndCanonicalizeWav(buffer, maxSeconds, maxBytes);
+      return {
+        ok: true,
+        detectedMime: 'audio/wav',
+        canonicalWavBuffer: decoded.canonicalWav,
+        exactDurationSeconds: decoded.durationSeconds,
+        conservativeBillableSeconds: decoded.durationSeconds,
+      };
+    } catch (err) {
+      if (err instanceof PcmTransportError) {
+        if (err.code === 'EMPTY_AUDIO') return { ok: false, errorCode: 'EMPTY_AUDIO' };
+        if (err.code === 'PAYLOAD_TOO_LARGE') return { ok: false, errorCode: 'PAYLOAD_TOO_LARGE' };
+        if (err.code === 'DURATION_LIMIT_EXCEEDED') {
+          return { ok: false, errorCode: 'DURATION_LIMIT_EXCEEDED' };
+        }
+        return { ok: false, errorCode: 'INVALID_WAV' };
+      }
+      return { ok: false, errorCode: 'INVALID_WAV' };
     }
-    const audioFormat = buffer.readUInt16LE(20);
-    const byteRate = buffer.readUInt32LE(28);
-    if (audioFormat !== 1 || byteRate < 16000 || byteRate > 384000) {
-      return { ok: false, errorCode: 'UNBOUNDED_OR_INVALID_DURATION' };
-    }
-    const dataBytes = buffer.byteLength - 44;
-    const exactSeconds = dataBytes / byteRate;
-    if (exactSeconds <= 0) {
-      return { ok: false, errorCode: 'EMPTY_AUDIO' };
-    }
-    if (exactSeconds > maxSeconds) {
-      return { ok: false, errorCode: 'DURATION_LIMIT_EXCEEDED' };
-    }
+  }
+
+  // 2. Bounded compressed containers (Ogg/MP4/WebM): require verified container timestamps/duration — NEVER guess bytes/bitrate!
+  const comp = inspectBoundedCompressedDuration(buffer, maxSeconds, maxBytes);
+  if (!comp.ok || !comp.mime || !comp.durationSeconds) {
     return {
-      ok: true,
-      detectedMime: 'audio/wav',
-      conservativeBillableSeconds: exactSeconds,
+      ok: false,
+      errorCode:
+        comp.errorCode === 'DURATION_LIMIT_EXCEEDED'
+          ? 'DURATION_LIMIT_EXCEEDED'
+          : comp.errorCode === 'UNSUPPORTED_CODEC'
+            ? 'UNSUPPORTED_CODEC'
+            : 'UNBOUNDED_OR_INVALID_DURATION',
     };
   }
 
-  // 2. Compressed containers (WebM / Ogg / MP4): enforce strict compressed byte ceiling
-  // (~12 kbps minimum plausible speech Opus floor = 1,500 bytes/sec -> anything larger than maxSeconds*1500 could exceed maxSeconds unless bounded!)
-  const isWebm =
-    buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
-  const isOgg = buffer.subarray(0, 4).toString('ascii') === 'OggS';
-  const isMp4 = buffer.subarray(4, 8).toString('ascii') === 'ftyp';
-
-  if (isWebm || isOgg || isMp4) {
-    const minSpeechBytesPerSecFloor = 1500; // 12 kbps conservative speech lower bound
-    const worstCaseSeconds = buffer.byteLength / minSpeechBytesPerSecFloor;
-    if (worstCaseSeconds > maxSeconds) {
-      return { ok: false, errorCode: 'UNBOUNDED_OR_INVALID_DURATION' };
-    }
-    return {
-      ok: true,
-      detectedMime: isWebm ? 'audio/webm' : isOgg ? 'audio/ogg' : 'audio/mp4',
-      // Reserve conservative upper bound so we NEVER under-reserve 3s on a 20s recording!
-      conservativeBillableSeconds: Math.max(1, Math.ceil(worstCaseSeconds)),
-    };
-  }
-
-  return { ok: false, errorCode: 'UNSUPPORTED_CODEC' };
+  return {
+    ok: true,
+    detectedMime: comp.mime,
+    exactDurationSeconds: comp.durationSeconds,
+    conservativeBillableSeconds: Math.max(0.1, comp.durationSeconds),
+  };
 }
