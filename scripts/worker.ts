@@ -1,11 +1,12 @@
 import { getServerConfig } from '../src/server/config';
 import { ServiceRegistry } from '../src/services/registry';
 import { HybridKnowledgeRetriever } from '../src/knowledge/hybridRetriever';
+import { DurablePublicResearcher } from '../src/knowledge/publicResearcher';
 
 /**
- * Separate bounded public knowledge indexing worker (Section 5.2 & Section 15).
- * Processes only reviewed public packs and allowlisted public official URLs —
- * never receives user cookies, uploaded identity files, or session transcripts.
+ * Separate bounded public knowledge indexing worker (Section 8).
+ * Shares the durable public index (.data/public-kb-index.json) with interactive /api/v1/turn
+ * while never receiving user cookies, uploaded identity files, or session transcripts.
  */
 async function main() {
   const once = process.argv.includes('--once') || !process.argv.includes('--daemon');
@@ -25,8 +26,14 @@ async function main() {
     retriever.indexLoadedServiceModule(mod);
   }
 
+  const researcher = new DurablePublicResearcher({
+    policyScope: config.deploymentPolicy === 'simulation' ? 'simulation' : 'general',
+  });
+  const loadedDurable = researcher.loadIndexFromDisk();
+  const durableDocCount = Object.keys(loadedDurable.documents).length;
+
   console.log(
-    `PASS [worker] Indexed ${registry.listAvailableServices().length} reviewed packs (${retriever.metrics.embeddingChunkCount} chunks embedded locally, 0 paid calls).`,
+    `PASS [worker] Indexed ${registry.listAvailableServices().length} reviewed packs (${retriever.metrics.embeddingChunkCount} chunks embedded locally) + ${durableDocCount} durable public research snapshots (0 paid calls).`,
   );
 
   if (once) {

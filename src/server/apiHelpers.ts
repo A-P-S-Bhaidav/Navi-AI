@@ -10,6 +10,7 @@ import { projectCaseState } from '@/domain/engine';
 import { buildCompactSpeechPlan } from '@/domain/speechPlan';
 import { projectUniversalTaskToCaseProjection } from '@/domain/multiTaskEngine';
 import { DEMO_SIMULATED_CLIPS } from '@/providers/adapters';
+import { buildEmptyGeneralWelcomeProjection } from './turnOrchestrator';
 import { getServerConfig, ConfigValidationError, type ServerConfig } from './config';
 import { resolveDeploymentCapabilities, type DeploymentCapabilities } from './policy';
 import {
@@ -68,6 +69,17 @@ export function computeEffectiveProjection(
     config.gates.paidProviderKillSwitch ||
     !config.gates.enablePaidSarvam;
 
+  if (
+    record.chatThread?.overrideProjection &&
+    record.chatThread.overrideProjection.revision === record.state.revision
+  ) {
+    return {
+      ...record.chatThread.overrideProjection,
+      locale: record.state.locale,
+      lowBandwidthMode: record.state.lowBandwidthMode,
+    };
+  }
+
   if (isUniversalMultiTaskActive(record) && record.multiTask) {
     const activeTask = record.multiTask.tasks[record.multiTask.activeTaskId];
     const effectiveMod =
@@ -78,6 +90,15 @@ export function computeEffectiveProjection(
       record.state,
       isSimulated,
     );
+  }
+
+  if (
+    config.deploymentPolicy === 'general' &&
+    !record.chatThread?.activeGoal &&
+    record.state.snapshot.scopeStatus === 'unknown' &&
+    record.state.revision === 0
+  ) {
+    return buildEmptyGeneralWelcomeProjection(record.state, isSimulated);
   }
 
   return projectCaseState(packModule, record.state, isSimulated);
@@ -159,9 +180,14 @@ export function buildClientSessionPayload(
     speechPlan,
     lifecycle,
     deploymentPolicy: capabilities.policy,
+    audioLimits: {
+      maxAudioSecondsPerTurn: config.limits.maxAudioSecondsPerTurn,
+      maxAudioBytesPerTurn: config.limits.maxAudioBytesPerTurn,
+    },
     capabilities: {
       allowMultiService: capabilities.allowMultiService,
       allowLocalDocumentReview: capabilities.allowLocalDocumentReview,
+      allowServerPersonalUploads: capabilities.allowServerPersonalUploads,
       allowPortalGuidance: capabilities.allowPortalGuidance,
       allowExtensionPairing: capabilities.allowExtensionPairing,
       allowPracticePortalSimulator: capabilities.allowPracticePortalSimulator,
@@ -189,13 +215,27 @@ export function buildClientSessionPayload(
         },
     // Expose selectable simulated clips ONLY in demo + fixture mode (Section 5.4)
     simulatedClips:
-      config.packMode === 'demo' && config.providerMode === 'fixture'
+      config.packMode === 'demo' && config.providerMode === 'fixture' && capabilities.policy !== 'general'
         ? DEMO_SIMULATED_CLIPS.map((c) => ({
             id: c.id,
             labelEn: c.labelEn,
             labelHi: c.labelHi,
           }))
         : undefined,
+    chatThread: record.chatThread
+      ? {
+          messages: record.chatThread.messages,
+          activeGoal: record.chatThread.activeGoal,
+          pausedGoals: record.chatThread.pausedGoals.map((g) => ({
+            type: g.type,
+            id: g.id,
+            labelEn: g.labelEn,
+            labelHi: g.labelHi,
+            variant: g.variant ?? null,
+          })),
+          voiceMutedByCommand: record.chatThread.voiceMutedByCommand,
+        }
+      : undefined,
     ...extra,
   };
 }

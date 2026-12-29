@@ -17,6 +17,7 @@ export interface StoredSessionRecord {
   consentAcceptedAtMs: number;
   state: CaseState;
   multiTask?: import('@/domain/multiTaskEngine').MultiTaskSessionContainer;
+  chatThread?: import('@/server/turnOrchestrator').ConversationThreadState;
   permittedResponses: Record<
     string,
     {

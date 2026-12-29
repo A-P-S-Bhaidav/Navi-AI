@@ -59,8 +59,10 @@ export interface ServerConfig {
     vendor: 'gemini' | 'openai';
     geminiApiKey: string;
     geminiModel: string;
+    geminiBaseUrl: string;
     openaiApiKey: string;
     openaiModel: string;
+    openaiBaseUrl: string;
   };
   timeouts: {
     sttMs: number;
@@ -313,10 +315,10 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
   const openaiApiKey = cleanEnv(env.OPENAI_API_KEY);
 
   if (providerMode === 'live' && !isBuildPhase && !paidProviderKillSwitch) {
-    if (!sarvamApiKey) {
+    if (enablePaidSarvam && !sarvamApiKey) {
       throw new ConfigValidationError(
         'MISSING_SARVAM_API_KEY',
-        'PROVIDER_MODE=live requires SARVAM_API_KEY.',
+        'PROVIDER_MODE=live with ENABLE_PAID_SARVAM=true requires SARVAM_API_KEY.',
       );
     }
     if (extractorVendor === 'gemini' && !geminiApiKey) {
@@ -426,8 +428,15 @@ export function getServerConfig(envOverride?: Record<string, string | undefined>
       vendor: extractorVendor,
       geminiApiKey,
       geminiModel: normalizeGeminiModel(env.GEMINI_MODEL),
+      geminiBaseUrl: (
+        cleanEnv(env.GEMINI_BASE_URL) || 'https://generativelanguage.googleapis.com'
+      ).replace(/\/+$/, ''),
       openaiApiKey,
       openaiModel: cleanEnv(env.OPENAI_MODEL) || 'gpt-4o-mini',
+      openaiBaseUrl: (cleanEnv(env.OPENAI_BASE_URL) || 'https://api.openai.com').replace(
+        /\/+$/,
+        '',
+      ),
     },
     timeouts: {
       sttMs: intEnvFromSource(env, 'STT_TIMEOUT_MS', 8000),

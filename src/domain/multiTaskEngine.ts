@@ -494,6 +494,7 @@ export function processUniversalServiceTurn(params: {
   retriever: HybridKnowledgeRetriever;
   rawUtterance: string;
   targetCitedServiceId?: string;
+  forcedServiceId?: string;
 }): MultiTaskSessionContainer {
   const next = structuredClone(params.container);
   const task = next.tasks[next.activeTaskId]!;
@@ -532,7 +533,7 @@ export function processUniversalServiceTurn(params: {
   if (
     task.serviceKey &&
     detectedOther &&
-    /\b(before\s+this|fix\s+my\s+pan|pan\s+name|wrong\s+name\s+on\s+pan|पैन\s+में\s+नाम\s+गलत|पहले\s+पैन\s+सुधार)\b/iu.test(
+    /\b(actually\s+correct|correct\s+(?:the\s+|my\s+)?pan\s+first|before\s+this|fix\s+my\s+pan|pan\s+name|wrong\s+name\s+on\s+pan|पैन\s+में\s+नाम\s+गलत|पहले\s+पैन\s+सुधार)\b/iu.test(
       sanitized,
     )
   ) {
@@ -562,6 +563,22 @@ export function processUniversalServiceTurn(params: {
         version: task.serviceKey.packVersion,
       })
     : null;
+
+  if (!activeMod && params.forcedServiceId) {
+    const forced = params.registry.resolve({ serviceId: params.forcedServiceId });
+    if (forced) {
+      activeMod = forced;
+      task.serviceKey = {
+        country: forced.metadata.country,
+        jurisdiction: forced.metadata.jurisdiction,
+        authority: forced.metadata.authorityEn,
+        serviceId: forced.pack.id,
+        variant: forced.metadata.variant,
+        packVersion: forced.pack.version,
+      };
+      task.coverageLevel = 'supported_preparation';
+    }
+  }
 
   if (!activeMod && detected) {
     activeMod = detected.module;

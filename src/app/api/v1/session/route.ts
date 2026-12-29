@@ -30,6 +30,7 @@ import {
   guardAuthenticatedRoute,
   registerPermittedResponse,
 } from '@/server/apiHelpers';
+import { createInitialConversationThread } from '@/server/turnOrchestrator';
 
 export const dynamic = 'force-dynamic';
 
@@ -129,6 +130,7 @@ export async function POST(req: NextRequest) {
     const now = Date.now();
     const initialState = createInitialCaseState(packModule, parsed.data.locale);
 
+    const capabilities = resolveDeploymentCapabilities(config);
     const record: StoredSessionRecord = {
       sessionHash,
       createdAtMs: now,
@@ -136,6 +138,8 @@ export async function POST(req: NextRequest) {
       absoluteExpiresAtMs: now + config.sessionAbsoluteTtlSeconds * 1000,
       consentAcceptedAtMs: now,
       state: initialState,
+      chatThread:
+        capabilities.policy !== 'competition' ? createInitialConversationThread() : undefined,
       permittedResponses: {},
       usage: {
         cumulativeAudioSeconds: 0,
@@ -192,9 +196,14 @@ export async function GET(req: NextRequest) {
         {
           active: false,
           deploymentPolicy: caps.policy,
+          audioLimits: {
+            maxAudioSecondsPerTurn: cfg.limits.maxAudioSecondsPerTurn,
+            maxAudioBytesPerTurn: cfg.limits.maxAudioBytesPerTurn,
+          },
           capabilities: {
             allowMultiService: caps.allowMultiService,
             allowLocalDocumentReview: caps.allowLocalDocumentReview,
+            allowServerPersonalUploads: caps.allowServerPersonalUploads,
             allowPortalGuidance: caps.allowPortalGuidance,
             allowExtensionPairing: caps.allowExtensionPairing,
             allowPracticePortalSimulator: caps.allowPracticePortalSimulator,

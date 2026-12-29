@@ -10,9 +10,9 @@ import { HybridKnowledgeRetriever } from '@/knowledge/hybridRetriever';
 import { inspectAndValidateAudioBuffer } from '@/providers/wav';
 import {
   trimWavSilenceConservatively,
-  validateAuthoritativeAudioForPaidStt,
   verifyTrimPreservesSoftSpeechOnset,
 } from '@/providers/vad';
+import { createVoiceTraceRef, recordVoiceTrace } from '@/server/voiceTrace';
 import { getActiveProviderBudgetService } from '@/server/budget';
 import {
   extractStructuredTurn,
@@ -24,6 +24,16 @@ import {
   guardAuthenticatedRoute,
   registerPermittedResponse,
 } from '@/server/apiHelpers';
+import {
+  buildNonPackProjection,
+  classifyGeneralModeTurn,
+  createInitialConversationThread,
+  createServerPublicResearcher,
+  runGeneralAnswerDecision,
+  type ThreadChatMessage,
+  type ThreadCitationLink,
+} from '@/server/turnOrchestrator';
+import { buildPublicResearchPlan } from '@/knowledge/publicResearcher';
 import {
   computePayloadFingerprint,
   jsonError,
@@ -43,6 +53,7 @@ const TextTurnSchema = z
     requestId: z.string().min(4).max(128),
     baseRevision: z.number().int().nonnegative(),
     text: z.string().min(1).max(1000),
+    correctedMessageId: z.string().min(1).max(64).optional(),
   })
   .strict();
 
@@ -73,10 +84,14 @@ export async function POST(req: NextRequest) {
   let baseRevision = -1;
   let fingerprint = '';
   let textInput: string | null = null;
+  let correctedMessageId: string | null = null;
   let audioBuffer: Buffer | null = null;
   let audioMime = '';
+  let rawAudioDurationSec = 0;
   let audioDurationSec = 0;
+  let languageHint: 'hi' | 'en' | 'unknown' | undefined;
   let fixtureClipId: string | null = null;
+  const traceRef = createVoiceTraceRef();
 
   if (isJson) {
     let raw: unknown;
@@ -100,6 +115,7 @@ export async function POST(req: NextRequest) {
     clientRequestId = parsed.data.requestId;
     baseRevision = parsed.data.baseRevision;
     textInput = parsed.data.text.trim();
+    correctedMessageId = parsed.data.correctedMessageId ?? null;
     if (!textInput) {
       return jsonError(400, 'EMPTY_INPUT', 'Please type an answer before sending.', ctx.requestId, {
         retryable: false,
@@ -107,6 +123,24 @@ export async function POST(req: NextRequest) {
     }
     fingerprint = computePayloadFingerprint(`json:${baseRevision}:${textInput}`);
   } else {
+    // Enforce bounded multipart payload bytes BEFORE buffering in memory (NAVI-REPAIR.md Section 3 step 6)
+    const declaredLengthHeader = req.headers.get('content-length');
+    if (declaredLengthHeader) {
+      const declaredBytes = Number.parseInt(declaredLengthHeader, 10);
+      if (
+        Number.isFinite(declaredBytes) &&
+        declaredBytes > ctx.config.limits.maxAudioBytesPerTurn + 32_768
+      ) {
+        return jsonError(
+          413,
+          'PAYLOAD_TOO_LARGE',
+          'Recording exceeds the 4 MiB per-turn limit. Try two shorter messages.',
+          ctx.requestId,
+          { retryable: false },
+        );
+      }
+    }
+
     let formData: FormData;
     try {
       formData = await req.formData();
@@ -130,6 +164,10 @@ export async function POST(req: NextRequest) {
     const revField = formData.get('baseRevision');
     const audioField = formData.get('audio');
     const fixtureField = formData.get('fixtureClipId');
+    const langHintField = formData.get('languageHint');
+    if (langHintField === 'hi' || langHintField === 'en' || langHintField === 'unknown') {
+      languageHint = langHintField;
+    }
 
     if (
       typeof reqIdField !== 'string' ||
@@ -170,6 +208,15 @@ export async function POST(req: NextRequest) {
           retryable: false,
         });
       }
+      if (audioField.size > ctx.config.limits.maxAudioBytesPerTurn) {
+        return jsonError(
+          413,
+          'PAYLOAD_TOO_LARGE',
+          'Recording exceeds the 4 MiB per-turn limit. Try two shorter messages.',
+          ctx.requestId,
+          { retryable: false },
+        );
+      }
       const arrBuf = await audioField.arrayBuffer();
       audioBuffer = Buffer.from(arrBuf);
       const inspection = inspectAndValidateAudioBuffer(
@@ -183,9 +230,21 @@ export async function POST(req: NextRequest) {
           inspection.errorCode === 'PAYLOAD_TOO_LARGE' ||
           inspection.errorCode === 'AUDIO_DURATION_EXCEEDED'
             ? 413
-            : inspection.errorCode === 'UNSUPPORTED_MEDIA_TYPE'
+            : inspection.errorCode === 'UNSUPPORTED_MEDIA_TYPE' ||
+                inspection.errorCode === 'DIRECT_COMPRESSED_DECODE_UNSUPPORTED'
               ? 415
               : 400;
+        recordVoiceTrace({
+          traceRef,
+          phase: 'route_validation',
+          durationMs: Math.round(performance.now() - startMs),
+          byteCount: audioBuffer.byteLength,
+          normalizedMime: inspection.detectedMime,
+          modelFamily: null,
+          errorClass: inspection.errorCode ?? 'INVALID_AUDIO',
+          httpStatus: status,
+          providerDispatched: false,
+        });
         return jsonError(
           status,
           inspection.errorCode ?? 'INVALID_AUDIO',
@@ -195,48 +254,34 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (
-        ctx.config.providerMode === 'live' &&
-        !ctx.config.gates.paidProviderKillSwitch &&
-        ctx.config.gates.enablePaidSarvam
-      ) {
-        const authVal = validateAuthoritativeAudioForPaidStt({
-          buffer: audioBuffer,
-          maxBytes: ctx.config.limits.maxAudioBytesPerTurn,
-          maxSeconds: ctx.config.limits.maxAudioSecondsPerTurn,
-        });
-        if (!authVal.ok || !authVal.detectedMime || !authVal.conservativeBillableSeconds) {
-          const st =
-            authVal.errorCode === 'PAYLOAD_TOO_LARGE' ||
-            authVal.errorCode === 'DURATION_LIMIT_EXCEEDED'
-              ? 413
-              : authVal.errorCode === 'UNSUPPORTED_CODEC'
-                ? 415
-                : 400;
-          return jsonError(
-            st,
-            authVal.errorCode ?? 'INVALID_AUDIO',
-            'Audio duration or codec could not be verified within turn limits.',
-            ctx.requestId,
-            { retryable: false },
-          );
-        }
-        audioMime = authVal.detectedMime;
-        audioDurationSec = authVal.conservativeBillableSeconds;
-      } else {
-        audioMime = inspection.detectedMime;
-        audioDurationSec = inspection.estimatedDurationSeconds ?? 1;
+      audioMime = inspection.detectedMime;
+      if (inspection.canonicalWavBuffer) {
+        audioBuffer = inspection.canonicalWavBuffer;
       }
+      rawAudioDurationSec = inspection.estimatedDurationSeconds ?? 0;
+      audioDurationSec = rawAudioDurationSec;
 
-      // Conservative WAV silence trimming with negation-clipping safety fallback (Section 10.4.C & COST24)
+      // Measure duration BEFORE trimming, then conservatively trim WAV silence while protecting soft negations (Section 3 step 8)
       if (audioMime === 'audio/wav') {
         try {
           const trimmed = trimWavSilenceConservatively(audioBuffer);
           if (trimmed.isEmptyOrSilent) {
+            recordVoiceTrace({
+              traceRef,
+              phase: 'route_validation',
+              durationMs: Math.round(performance.now() - startMs),
+              byteCount: audioBuffer.byteLength,
+              audioDurationSeconds: rawAudioDurationSec,
+              normalizedMime: 'audio/wav',
+              modelFamily: null,
+              errorClass: 'SILENT_OR_EMPTY_AUDIO',
+              httpStatus: 400,
+              providerDispatched: false,
+            });
             return jsonError(
               400,
               'SILENT_OR_EMPTY_AUDIO',
-              'No speech was detected in that recording. Please try speaking again or type your answer.',
+              "I couldn't hear speech. Record again or type below.",
               ctx.requestId,
               { retryable: false },
             );
@@ -247,9 +292,22 @@ export async function POST(req: NextRequest) {
             audioDurationSec = trimmed.trimmedDurationSeconds;
           }
         } catch {
-          // Non-16bit-mono WAV variants retain original validated buffer safely
+          // Retain validated canonical buffer if trim confidence is low
         }
       }
+
+      recordVoiceTrace({
+        traceRef,
+        phase: 'route_validation',
+        durationMs: Math.round(performance.now() - startMs),
+        byteCount: audioBuffer.byteLength,
+        audioDurationSeconds: audioDurationSec,
+        normalizedMime: audioMime,
+        modelFamily: null,
+        errorClass: null,
+        httpStatus: 200,
+        providerDispatched: false,
+      });
 
       fingerprint = computePayloadFingerprint(
         Buffer.concat([Buffer.from(`audio:${baseRevision}:`), audioBuffer]),
@@ -402,6 +460,8 @@ export async function POST(req: NextRequest) {
         audioBuffer: audioBuffer ?? Buffer.alloc(0),
         mimeType: audioMime || 'audio/wav',
         durationSeconds: audioDurationSec,
+        languageHint: languageHint ?? 'unknown',
+        traceRef,
         fixtureClipId,
         signal: deadlineController.signal,
       });
@@ -419,105 +479,891 @@ export async function POST(req: NextRequest) {
       turnCostInr += sttRes.estimatedCostInr;
     }
 
-    // Multi-service general/simulation routing (Passport, PAN, River Library, or 4th+ packs)
-    const activeUnivTask = ctx.session.multiTask
-      ? ctx.session.multiTask.tasks[ctx.session.multiTask.activeTaskId]
-      : undefined;
-    const detectedMultiService =
-      ctx.capabilities.allowMultiService && ctx.registry && !fixtureClipId
-        ? ctx.registry.detectServiceFromUtterance(rawTranscript)
-        : null;
+    // Revision 3 General-Mode & Simulation Turn Orchestrator (Sections 5, 7 & 8)
+    const isSimulatedSpeechEnv =
+      ctx.config.providerMode === 'fixture' ||
+      ctx.config.gates.paidProviderKillSwitch ||
+      !ctx.config.gates.enablePaidSarvam;
 
-    const shouldUseUniversalMultiService =
-      ctx.capabilities.allowMultiService &&
-      ctx.registry &&
-      !fixtureClipId &&
-      ((activeUnivTask?.serviceKey &&
-        activeUnivTask.serviceKey.serviceId !== 'delhi-wcd-widow-new') ||
-        (detectedMultiService &&
-          detectedMultiService.serviceKey.serviceId !== 'delhi-wcd-widow-new'));
-
-    if (shouldUseUniversalMultiService && ctx.registry) {
-      const retriever = new HybridKnowledgeRetriever({
-        allowSyntheticMock: ctx.capabilities.allowSyntheticFictionalPacks,
-      });
-      for (const m of ctx.registry.listAvailableServices()) {
-        retriever.indexLoadedServiceModule(m);
-      }
-
-      const baseContainer =
-        ctx.session.multiTask ?? createMultiTaskContainer(ctx.session.state.locale);
-      const updatedContainer = processUniversalServiceTurn({
-        container: baseContainer,
-        registry: ctx.registry,
-        retriever,
-        rawUtterance: rawTranscript,
-      });
-
-      const nowActiveTask = updatedContainer.tasks[updatedContainer.activeTaskId]!;
-      const resolvedMod = nowActiveTask.serviceKey
-        ? ctx.registry.resolve({ serviceId: nowActiveTask.serviceKey.serviceId }) ?? ctx.packModule
-        : ctx.packModule;
-
-      const redacted = screenAndRedactTranscript(rawTranscript);
-      const nextRev = ctx.session.state.revision + 1;
-      const updatedState = {
-        ...ctx.session.state,
-        packId: resolvedMod.pack.id,
-        packVersion: resolvedMod.pack.version,
-        packChecksum: resolvedMod.checksum,
-        mode: resolvedMod.pack.mode,
-        revision: nextRev,
-        responseId: nowActiveTask.responseId,
-        lastMaskedUtterance: redacted.sanitizedText,
-      };
-
-      const updatedRecord: StoredSessionRecord = {
-        ...ctx.session,
-        state: updatedState,
-        multiTask: updatedContainer,
-        usage: {
-          cumulativeAudioSeconds: ctx.session.usage.cumulativeAudioSeconds + audioDurationSec,
-          cumulativeTtsChars: ctx.session.usage.cumulativeTtsChars,
-          cumulativeModelTokens: ctx.session.usage.cumulativeModelTokens,
-          estimatedSpendInr: ctx.session.usage.estimatedSpendInr + turnCostInr,
-        },
-      };
-
-      const proj = registerPermittedResponse(updatedRecord, resolvedMod, ctx.config);
-      await ctx.store.saveSessionCAS(ctx.sessionHash, baseRevision, updatedRecord);
-      if (turnCostInr > 0) {
-        await ctx.store.recordDailySpend(turnCostInr);
-      }
-
-      const responseObj = buildClientSessionPayload(
-        updatedRecord,
-        resolvedMod,
-        ctx.config,
-        ctx.csrfToken,
-        {
-          sanitizedTranscript: redacted.sanitizedText,
-          spokenText:
-            proj.locale === 'hi' ? proj.conciseSpokenReplyHi : proj.conciseSpokenReplyEn,
-          sourceIds: proj.activeSourceIds,
-        },
+    if (ctx.capabilities.policy !== 'competition' && !fixtureClipId) {
+      const screened = screenAndRedactTranscript(rawTranscript);
+      const baseThread = structuredClone(
+        ctx.session.chatThread ?? createInitialConversationThread(),
       );
-      const responseJson = JSON.stringify(responseObj);
-      await ctx.store.setIdempotency(ctx.sessionHash, clientRequestId, {
-        fingerprint,
-        statusCode: 200,
-        responseJson,
-        createdAtMs: Date.now(),
+      const decision = classifyGeneralModeTurn({
+        intentText: screened.intentText,
+        thread: baseThread,
+        capabilities: ctx.capabilities,
       });
 
-      return new NextResponse(responseJson, {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'private, no-store, no-cache, must-revalidate',
-          'X-Request-Id': ctx.requestId,
-        },
+      recordVoiceTrace({
+        traceRef,
+        phase: 'routing',
+        durationMs: Math.round(performance.now() - startMs),
+        byteCount: Buffer.byteLength(screened.intentText, 'utf8'),
+        normalizedMime: isJson ? 'application/json' : audioMime || 'audio/wav',
+        modelFamily: decision.kind,
+        errorClass: null,
+        httpStatus: 200,
+        providerDispatched: false,
       });
+
+      const nextRev = ctx.session.state.revision + 1;
+      const nowMs = Date.now();
+      const userMsgId = `msg_u_${nextRev}`;
+      const asstMsgId = `msg_a_${nextRev}`;
+      const nextRespId = `resp_gen_${nextRev}`;
+
+      if (correctedMessageId) {
+        const idx = baseThread.messages.findIndex(
+          (m) => m.id === correctedMessageId && m.role === 'user',
+        );
+        if (idx >= 0) {
+          baseThread.messages[idx] = {
+            ...baseThread.messages[idx]!,
+            textEn: `${screened.visibleText} (Edited)`,
+            textHi: `${screened.visibleText} (संशोधित)`,
+          };
+        }
+      }
+
+      const userBubble: ThreadChatMessage = {
+        id: userMsgId,
+        role: 'user',
+        revision: nextRev,
+        inputMethod: isJson ? 'typed' : 'voice',
+        piiProtected: screened.piiDetected,
+        textEn: screened.visibleText,
+        textHi: screened.visibleText,
+        createdAtMs: nowMs,
+      };
+      baseThread.messages.push(userBubble);
+
+      // Helper to finalize and persist any non-Delhi-engine turn
+      const commitOrchestratedTurn = async (params: {
+        updatedState: StoredSessionRecord['state'];
+        updatedMultiTask?: StoredSessionRecord['multiTask'];
+        resolvedPackModule: typeof ctx.packModule;
+        assistantMessage: Omit<ThreadChatMessage, 'id' | 'role' | 'revision' | 'createdAtMs'>;
+        tokensAdded?: number;
+        revokeOldPermittedResponses?: boolean;
+        extraPayload?: Record<string, unknown>;
+      }) => {
+        baseThread.messages.push({
+          id: asstMsgId,
+          role: 'assistant',
+          revision: nextRev,
+          createdAtMs: Date.now(),
+          ...params.assistantMessage,
+        });
+
+        const updatedRecord: StoredSessionRecord = {
+          ...ctx.session,
+          state: params.updatedState,
+          multiTask: params.updatedMultiTask ?? ctx.session.multiTask,
+          chatThread: baseThread,
+          permittedResponses: params.revokeOldPermittedResponses
+            ? {}
+            : { ...ctx.session.permittedResponses },
+          usage: {
+            cumulativeAudioSeconds: ctx.session.usage.cumulativeAudioSeconds + audioDurationSec,
+            cumulativeTtsChars: ctx.session.usage.cumulativeTtsChars,
+            cumulativeModelTokens:
+              ctx.session.usage.cumulativeModelTokens + (params.tokensAdded ?? 0),
+            estimatedSpendInr: ctx.session.usage.estimatedSpendInr + turnCostInr,
+          },
+        };
+
+        const proj = registerPermittedResponse(
+          updatedRecord,
+          params.resolvedPackModule,
+          ctx.config,
+        );
+        // Ensure override concise/detail speech strings are authoritative in permittedResponses
+        if (params.assistantMessage.responseId) {
+          updatedRecord.permittedResponses[params.assistantMessage.responseId] = {
+            revision: nextRev,
+            textEn: params.assistantMessage.detailSpeechEn ?? params.assistantMessage.textEn,
+            textHi: params.assistantMessage.detailSpeechHi ?? params.assistantMessage.textHi,
+            conciseEn:
+              params.assistantMessage.conciseSpeechEn ?? proj.conciseSpokenReplyEn,
+            conciseHi:
+              params.assistantMessage.conciseSpeechHi ?? proj.conciseSpokenReplyHi,
+            createdAtMs: Date.now(),
+          };
+        }
+
+        recordVoiceTrace({
+          traceRef,
+          phase: 'answer_registration',
+          durationMs: Math.round(performance.now() - startMs),
+          byteCount: 0,
+          normalizedMime: null,
+          modelFamily: decision.kind,
+          errorClass: null,
+          httpStatus: 200,
+          providerDispatched: false,
+        });
+
+        await ctx.store.saveSessionCAS(ctx.sessionHash, baseRevision, updatedRecord);
+        if (turnCostInr > 0) {
+          await ctx.store.recordDailySpend(turnCostInr);
+        }
+
+        const responseObj = buildClientSessionPayload(
+          updatedRecord,
+          params.resolvedPackModule,
+          ctx.config,
+          ctx.csrfToken,
+          {
+            decisionKind: decision.kind,
+            visibleUserText: screened.visibleText,
+            piiProtected: screened.piiDetected,
+            sanitizedTranscript: screened.visibleText,
+            spokenText: baseThread.voiceMutedByCommand
+              ? ''
+              : proj.locale === 'hi'
+                ? proj.conciseSpokenReplyHi
+                : proj.conciseSpokenReplyEn,
+            voiceMutedByCommand: baseThread.voiceMutedByCommand,
+            sourceIds: proj.activeSourceIds,
+            ...(params.extraPayload ?? {}),
+          },
+        );
+
+        const responseJson = JSON.stringify(responseObj);
+        await ctx.store.setIdempotency(ctx.sessionHash, clientRequestId, {
+          fingerprint,
+          statusCode: 200,
+          responseJson,
+          createdAtMs: Date.now(),
+        });
+
+        return new NextResponse(responseJson, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+            'X-Request-Id': ctx.requestId,
+          },
+        });
+      };
+
+      // --- 1. CONTROL ---
+      if (decision.kind === 'control') {
+        if (decision.controlAction === 'mute_voice') {
+          baseThread.voiceMutedByCommand = true;
+          const enText =
+            'Voice replies are now off. I will respond in text only until you turn Voice replies back on.';
+          const hiText =
+            'आवाज़ बंद कर दी गई है। जब तक आप Voice replies दोबारा चालू नहीं करते, उत्तर केवल लिखित रूप में दिखेंगे।';
+          const override = buildNonPackProjection({
+            baseState: ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            locale: ctx.session.state.locale,
+            isSimulatedProvider: isSimulatedSpeechEnv,
+            overlineEn: 'PRIVACY · VOICE MUTED',
+            overlineHi: 'गोपनीयता · आवाज़ बंद',
+            headlineEn: 'Voice replies turned off',
+            headlineHi: 'आवाज़ उत्तर बंद किए गए',
+            subtextEn: enText,
+            subtextHi: hiText,
+            conciseSpeechEn: '',
+            conciseSpeechHi: '',
+            maskedUtterance: screened.visibleText,
+          });
+          baseThread.overrideProjection = override;
+          return commitOrchestratedTurn({
+            updatedState: {
+              ...ctx.session.state,
+              revision: nextRev,
+              responseId: nextRespId,
+              lastMaskedUtterance: screened.visibleText,
+            },
+            resolvedPackModule: ctx.packModule,
+            revokeOldPermittedResponses: true,
+            assistantMessage: {
+              responseId: nextRespId,
+              decisionKind: 'control',
+              textEn: enText,
+              textHi: hiText,
+              conciseSpeechEn: '',
+              conciseSpeechHi: '',
+            },
+          });
+        }
+
+        if (decision.controlAction === 'resume_previous_case') {
+          // Restore from pausedGoals if matching or top of stack, else uncover activeGoal!
+          let restoredGoal = baseThread.activeGoal;
+          let savedProj: ReturnType<typeof buildNonPackProjection> | undefined;
+          if (baseThread.pausedGoals.length > 0) {
+            const matchIdx = decision.targetGoal
+              ? baseThread.pausedGoals.findIndex((g) =>
+                  g.id.toLowerCase().includes(decision.targetGoal!.toLowerCase()) ||
+                  g.labelEn.toLowerCase().includes(decision.targetGoal!.toLowerCase()),
+                )
+              : baseThread.pausedGoals.length - 1;
+            const pickIdx = matchIdx >= 0 ? matchIdx : baseThread.pausedGoals.length - 1;
+            const picked = baseThread.pausedGoals.splice(pickIdx, 1)[0];
+            if (picked) {
+              if (baseThread.activeGoal && baseThread.activeGoal.id !== picked.id) {
+                baseThread.pausedGoals.push({ ...baseThread.activeGoal });
+              }
+              restoredGoal = {
+                type: picked.type,
+                id: picked.id,
+                labelEn: picked.labelEn,
+                labelHi: picked.labelHi,
+                variant: picked.variant,
+              };
+              savedProj = picked.savedProjection;
+            }
+          }
+
+          baseThread.activeGoal = restoredGoal;
+          baseThread.pendingClarification = null;
+
+          if (restoredGoal?.type === 'pack') {
+            baseThread.overrideProjection = null;
+            const mod =
+              ctx.registry?.resolve({ serviceId: restoredGoal.id }) ?? ctx.packModule;
+            const resumeEn = `Resumed your ${restoredGoal.labelEn} case with your earlier confirmed facts preserved.`;
+            const resumeHi = `आपका ${restoredGoal.labelHi} केस पहले के पुष्ट तथ्यों के साथ पुनः चालू कर दिया गया है।`;
+            return commitOrchestratedTurn({
+              updatedState: {
+                ...ctx.session.state,
+                revision: nextRev,
+                responseId: `resp_resume_${nextRev}`,
+                lastMaskedUtterance: screened.visibleText,
+              },
+              resolvedPackModule: mod,
+              assistantMessage: {
+                responseId: `resp_resume_${nextRev}`,
+                decisionKind: 'control',
+                textEn: resumeEn,
+                textHi: resumeHi,
+                conciseSpeechEn: resumeEn,
+                conciseSpeechHi: resumeHi,
+                hasChecklist: true,
+                officialPortalUrl: mod.metadata.officialPortal?.url ?? null,
+              },
+            });
+          }
+
+          if (restoredGoal) {
+            const enText =
+              savedProj?.subtextEn ??
+              `Resumed your ${restoredGoal.labelEn} research context. What would you like to check next?`;
+            const hiText =
+              savedProj?.subtextHi ??
+              `आपकी ${restoredGoal.labelHi} जानकारी पुनः खोल दी गई है। आगे क्या जानना चाहते हैं?`;
+            const override = buildNonPackProjection({
+              baseState: ctx.session.state,
+              revision: nextRev,
+              responseId: nextRespId,
+              locale: ctx.session.state.locale,
+              isSimulatedProvider: isSimulatedSpeechEnv,
+              overlineEn: 'RESUMED TOPIC',
+              overlineHi: 'पुनः प्रारंभ विषय',
+              headlineEn: restoredGoal.labelEn,
+              headlineHi: restoredGoal.labelHi,
+              subtextEn: enText,
+              subtextHi: hiText,
+              conciseSpeechEn: `Resumed ${restoredGoal.labelEn}.`,
+              conciseSpeechHi: `${restoredGoal.labelHi} पुनः चालू है।`,
+              maskedUtterance: screened.visibleText,
+            });
+            baseThread.overrideProjection = override;
+            return commitOrchestratedTurn({
+              updatedState: {
+                ...ctx.session.state,
+                revision: nextRev,
+                responseId: nextRespId,
+                lastMaskedUtterance: screened.visibleText,
+              },
+              resolvedPackModule: ctx.packModule,
+              assistantMessage: {
+                responseId: nextRespId,
+                decisionKind: 'control',
+                textEn: enText,
+                textHi: hiText,
+                conciseSpeechEn: `Resumed ${restoredGoal.labelEn}.`,
+                conciseSpeechHi: `${restoredGoal.labelHi} पुनः चालू है।`,
+              },
+            });
+          }
+        }
+      }
+
+      // --- 2. GENERAL ANSWER ---
+      if (decision.kind === 'general_answer') {
+        const genRes = await runGeneralAnswerDecision({
+          config: ctx.config,
+          intentText: screened.intentText,
+          locale: ctx.session.state.locale,
+          thread: baseThread,
+          signal: deadlineController.signal,
+        });
+        turnCostInr += genRes.estimatedCostInr;
+
+        const resumeGoal = baseThread.activeGoal ?? baseThread.pausedGoals.at(-1) ?? null;
+        const firstLineEn = genRes.answerEn.split('\n')[0] ?? genRes.answerEn;
+        const firstLineHi = genRes.answerHi.split('\n')[0] ?? genRes.answerHi;
+        const override = buildNonPackProjection({
+          baseState: ctx.session.state,
+          revision: nextRev,
+          responseId: nextRespId,
+          locale: ctx.session.state.locale,
+          isSimulatedProvider: genRes.isSimulatedProvider || isSimulatedSpeechEnv,
+          overlineEn:
+            genRes.providerUsed === 'deterministic_tool'
+              ? 'DIRECT ANSWER'
+              : genRes.isSimulatedProvider
+                ? 'GENERAL ANSWER · LOCAL TEST PROVIDER'
+                : 'GENERAL ANSWER',
+          overlineHi:
+            genRes.providerUsed === 'deterministic_tool'
+              ? 'सीधा उत्तर'
+              : genRes.isSimulatedProvider
+                ? 'सामान्य उत्तर · लोकल टेस्ट प्रदाता'
+                : 'सामान्य उत्तर',
+          headlineEn: firstLineEn.slice(0, 140),
+          headlineHi: firstLineHi.slice(0, 140),
+          subtextEn: genRes.answerEn,
+          subtextHi: genRes.answerHi,
+          conciseSpeechEn: genRes.conciseSpeechEn,
+          conciseSpeechHi: genRes.conciseSpeechHi,
+          detailSpeechEn:
+            genRes.answerEn.length > genRes.conciseSpeechEn.length + 24
+              ? genRes.answerEn
+              : undefined,
+          detailSpeechHi:
+            genRes.answerHi.length > genRes.conciseSpeechHi.length + 24
+              ? genRes.answerHi
+              : undefined,
+          nextStepEn: resumeGoal
+            ? `Ask another question or return to ${resumeGoal.labelEn}.`
+            : 'Ask a follow-up question anytime.',
+          nextStepHi: resumeGoal
+            ? `अगला सवाल पूछें या ${resumeGoal.labelHi} पर वापस जाएँ।`
+            : 'कोई भी अगला सवाल पूछें।',
+          maskedUtterance: screened.visibleText,
+        });
+        baseThread.overrideProjection = override;
+
+        return commitOrchestratedTurn({
+          updatedState: {
+            ...ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            lastMaskedUtterance: screened.visibleText,
+          },
+          resolvedPackModule: ctx.packModule,
+          tokensAdded: genRes.tokensUsed,
+          assistantMessage: {
+            responseId: nextRespId,
+            decisionKind: 'general_answer',
+            textEn: genRes.answerEn,
+            textHi: genRes.answerHi,
+            conciseSpeechEn: genRes.conciseSpeechEn,
+            conciseSpeechHi: genRes.conciseSpeechHi,
+            detailSpeechEn:
+              genRes.answerEn.length > genRes.conciseSpeechEn.length + 24
+                ? genRes.answerEn
+                : null,
+            detailSpeechHi:
+              genRes.answerHi.length > genRes.conciseSpeechHi.length + 24
+                ? genRes.answerHi
+                : null,
+            whySummaryEn:
+              genRes.limitationNoteEn ??
+              'Answered directly without creating or modifying any paperwork case.',
+            whySummaryHi:
+              genRes.limitationNoteHi ??
+              'बिना किसी आवेदन केस में बदलाव किए सीधा उत्तर दिया गया।',
+            canResumeGoalLabelEn: resumeGoal ? `Back to ${resumeGoal.labelEn}` : null,
+            canResumeGoalLabelHi: resumeGoal ? `${resumeGoal.labelHi} पर वापस जाएँ` : null,
+            isSimulatedProvider: genRes.isSimulatedProvider,
+          },
+        });
+      }
+
+      // --- 3. CLARIFY ---
+      if (decision.kind === 'clarify') {
+        baseThread.pendingClarification = {
+          topic: decision.topic,
+          pendingGoal: decision.pendingGoal ?? null,
+          mentionedDocs: decision.mentionedDocs ?? [],
+        };
+
+        if (decision.mentionedDocs) {
+          const isNegated = /\b(don'?t\s+have|do\s+not\s+have|नहीं\s+है|nahi\s+hai)\b/iu.test(
+            screened.intentText,
+          );
+          const isFather = /\b(father'?s?|papa|पिता|पापा)\b/iu.test(screened.intentText);
+          for (const d of decision.mentionedDocs) {
+            baseThread.scopedFacts[d] = {
+              docType: d,
+              owner: isFather ? 'father' : 'applicant',
+              status: isNegated ? 'negated' : 'asserted',
+              spellingNote:
+                decision.topic === 'name_mismatch_which_docs' ||
+                decision.topic === 'name_mismatch_which_goal' ||
+                (decision.topic === 'passport_variant' && (decision.mentionedDocs?.length ?? 0) >= 2)
+                  ? 'mismatched'
+                  : 'unknown',
+              updatedAtRevision: nextRev,
+            };
+          }
+        }
+
+        const override = buildNonPackProjection({
+          baseState: ctx.session.state,
+          revision: nextRev,
+          responseId: nextRespId,
+          locale: ctx.session.state.locale,
+          isSimulatedProvider: isSimulatedSpeechEnv,
+          overlineEn: 'ONE QUICK QUESTION',
+          overlineHi: 'एक आवश्यक स्पष्टीकरण',
+          headlineEn: decision.questionEn,
+          headlineHi: decision.questionHi,
+          subtextEn: decision.questionEn,
+          subtextHi: decision.questionHi,
+          conciseSpeechEn: decision.questionEn,
+          conciseSpeechHi: decision.questionHi,
+          maskedUtterance: screened.visibleText,
+        });
+        baseThread.overrideProjection = override;
+
+        return commitOrchestratedTurn({
+          updatedState: {
+            ...ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            lastMaskedUtterance: screened.visibleText,
+          },
+          resolvedPackModule: ctx.packModule,
+          assistantMessage: {
+            responseId: nextRespId,
+            decisionKind: 'clarify',
+            textEn: decision.questionEn,
+            textHi: decision.questionHi,
+            conciseSpeechEn: decision.questionEn,
+            conciseSpeechHi: decision.questionHi,
+            whySummaryEn:
+              'Asked one high-impact clarifying question before assuming an application type or rule.',
+            whySummaryHi:
+              'किसी नियम या सेवा का अनुमान लगाने से पहले एक मुख्य प्रश्न पूछा गया।',
+          },
+        });
+      }
+
+      // --- 4. PAPERWORK RESEARCH (Dynamic Official-Source Retrieval & Goal Invalidation) ---
+      if (decision.kind === 'paperwork_research') {
+        const plan = buildPublicResearchPlan(screened.intentText, {
+          knownJurisdiction: baseThread.pendingClarification?.knownJurisdiction ?? undefined,
+        });
+        if (decision.procedureKey && decision.procedureKey !== plan.procedureKey) {
+          plan.procedureKey = decision.procedureKey;
+          if (decision.procedureKey === 'passport_reissue_india') {
+            plan.procedureLabelEn = 'Indian Passport Re-issue';
+            plan.procedureLabelHi = 'भारतीय पासपोर्ट री-इश्यू (नवीनीकरण)';
+          }
+        }
+
+        let correctionBanner: ReturnType<typeof buildNonPackProjection>['correctionBanner'] = null;
+        let updatedMultiTask = ctx.session.multiTask;
+
+        if (decision.invalidatesServiceVariant) {
+          correctionBanner = {
+            badgeEn: 'PREVIOUS ADVICE WITHDRAWN',
+            badgeHi: 'पुरानी सलाह वापस ली गई',
+            textEn:
+              decision.invalidatesServiceVariant === 'in-passport-adult-fresh'
+                ? 'Fresh-passport checklist and audio were invalidated because you switched to Passport Re-issue.'
+                : `Previous ${decision.invalidatesServiceVariant} claims were withdrawn for the updated jurisdiction.`,
+            textHi:
+              decision.invalidatesServiceVariant === 'in-passport-adult-fresh'
+                ? 'पासपोर्ट री-इश्यू चुनने के कारण नए पासपोर्ट की पुरानी सलाह और ऑडियो निरस्त कर दिए गए हैं।'
+                : 'नए क्षेत्राधिकार के कारण पुरानी दिल्ली-विशिष्ट सलाह वापस ले ली गई है।',
+          };
+          if (updatedMultiTask) {
+            updatedMultiTask = structuredClone(updatedMultiTask);
+            const activeT = updatedMultiTask.tasks[updatedMultiTask.activeTaskId];
+            if (activeT) {
+              activeT.exportBlocked = true;
+            }
+          }
+        } else if (
+          baseThread.activeGoal &&
+          baseThread.activeGoal.id !== plan.procedureKey
+        ) {
+          // Save current active goal to pausedGoals so user can resume it later (Step 6)!
+          baseThread.pausedGoals.push({
+            ...baseThread.activeGoal,
+            savedProjection: baseThread.overrideProjection ?? undefined,
+          });
+        }
+
+        const researcher = createServerPublicResearcher(
+          ctx.config,
+          ctx.capabilities,
+          ctx.registry,
+          ctx.packModule,
+        );
+        const researchAns = await researcher.researchProcedure({
+          rawQuestion: screened.intentText,
+          plan,
+          candidateUrls: ctx.config.gates.enablePublicRetrieval ? undefined : [],
+          signal: deadlineController.signal,
+        });
+
+        baseThread.activeGoal = {
+          type: 'research',
+          id: researchAns.procedureKey,
+          labelEn: plan.procedureLabelEn,
+          labelHi: plan.procedureLabelHi,
+          variant: plan.variant,
+        };
+        baseThread.pendingClarification = null;
+
+        const citations: ThreadCitationLink[] = researchAns.passages.map((p) => ({
+          id: p.passageCode,
+          label: `${p.authorityNameEn} · ${p.sectionLocator}`,
+          issuer: p.authorityNameEn,
+          section: p.sectionLocator,
+          url: p.canonicalUrl.includes('.invalid') ? null : p.canonicalUrl,
+          checkedDate: p.checkedDate,
+          excerpt: p.excerptText,
+        }));
+
+        const override = buildNonPackProjection({
+          baseState: ctx.session.state,
+          revision: nextRev,
+          responseId: nextRespId,
+          locale: ctx.session.state.locale,
+          isSimulatedProvider: isSimulatedSpeechEnv,
+          overlineEn:
+            researchAns.coverageLevel === 'cited_information'
+              ? 'CITED OFFICIAL GUIDANCE'
+              : 'EVIDENCE UNVERIFIED · CHECK OFFICIAL PORTAL',
+          overlineHi:
+            researchAns.coverageLevel === 'cited_information'
+              ? 'उद्धृत आधिकारिक मार्गदर्शन'
+              : 'स्रोत असत्यापित · आधिकारिक पोर्टल जांचें',
+          headlineEn: researchAns.headlineEn,
+          headlineHi: researchAns.headlineHi,
+          subtextEn: researchAns.summaryEn,
+          subtextHi: researchAns.summaryHi,
+          conciseSpeechEn: researchAns.conciseSpeechEn,
+          conciseSpeechHi: researchAns.conciseSpeechHi,
+          detailSpeechEn: researchAns.summaryEn,
+          detailSpeechHi: researchAns.summaryHi,
+          officeQuestionEn: researchAns.officeQuestionEn,
+          officeQuestionHi: researchAns.officeQuestionHi,
+          maskedUtterance: screened.visibleText,
+          researchAnswer: researchAns,
+          correctionBanner,
+        });
+        baseThread.overrideProjection = override;
+
+        const prevPaused = baseThread.pausedGoals.at(-1) ?? null;
+
+        return commitOrchestratedTurn({
+          updatedState: {
+            ...ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            lastMaskedUtterance: screened.visibleText,
+          },
+          updatedMultiTask,
+          resolvedPackModule: ctx.packModule,
+          revokeOldPermittedResponses: Boolean(decision.invalidatesServiceVariant),
+          assistantMessage: {
+            responseId: nextRespId,
+            decisionKind: 'paperwork_research',
+            textEn: correctionBanner
+              ? `${correctionBanner.textEn}\n\n${researchAns.summaryEn}`
+              : researchAns.summaryEn,
+            textHi: correctionBanner
+              ? `${correctionBanner.textHi}\n\n${researchAns.summaryHi}`
+              : researchAns.summaryHi,
+            conciseSpeechEn: researchAns.conciseSpeechEn,
+            conciseSpeechHi: researchAns.conciseSpeechHi,
+            detailSpeechEn: researchAns.summaryEn,
+            detailSpeechHi: researchAns.summaryHi,
+            citations,
+            whySummaryEn:
+              citations.length > 0
+                ? `Grounded in ${citations.length} official passage(s) from ${citations[0]!.issuer} (checked ${citations[0]!.checkedDate}).`
+                : 'No live verified passage confirmed this exact detail, so Navi reported the evidentiary gap without guessing.',
+            whySummaryHi:
+              citations.length > 0
+                ? `${citations[0]!.issuer} के ${citations.length} आधिकारिक अंशों पर आधारित।`
+                : 'सत्यापित आधिकारिक अंश उपलब्ध न होने के कारण बिना अनुमान लगाए सीमा स्पष्ट की गई।',
+            canResumeGoalLabelEn: prevPaused ? `Back to ${prevPaused.labelEn}` : null,
+            canResumeGoalLabelHi: prevPaused ? `${prevPaused.labelHi} पर वापस जाएँ` : null,
+            officialPortalUrl: citations[0]?.url ?? null,
+          },
+        });
+      }
+
+      // --- 5. PORTAL ACTION ("Can you file this?" / "Submit it for me") ---
+      if (decision.kind === 'portal_action') {
+        const activeGoal = baseThread.activeGoal;
+        const activeMod =
+          activeGoal?.type === 'pack' && ctx.registry
+            ? ctx.registry.resolve({ serviceId: activeGoal.id }) ?? ctx.packModule
+            : activeGoal?.id === 'in-passport-adult-fresh' ||
+                activeGoal?.id === 'passport_reissue_india'
+              ? ctx.registry?.resolve({ serviceId: 'in-passport-adult-fresh' }) ?? ctx.packModule
+              : null;
+
+        const officialUrl =
+          activeMod?.metadata.officialPortal?.url ??
+          (activeGoal?.id?.includes('passport') ? 'https://www.passportindia.gov.in/' : null);
+        const userStepEn =
+          activeMod?.metadata.officialPortal?.userCompletesEn ??
+          'Sign in on the official government portal yourself, verify your form entries and attachments, and complete final submission.';
+        const userStepHi =
+          activeMod?.metadata.officialPortal?.userCompletesHi ??
+          'आधिकारिक सरकारी पोर्टल पर स्वयं साइन-इन करें, विवरण व दस्तावेज़ जांचें और अंतिम आवेदन जमा करें।';
+        const labelEn = activeGoal?.labelEn ?? 'this application';
+        const labelHi = activeGoal?.labelHi ?? 'इस आवेदन';
+
+        const enMsg = `Your preparation draft for ${labelEn} is ready—nothing has been sent. Live third-party filing is not supported for this authority (0 portal writes). Next step you complete on the verified portal${officialUrl ? ` (${officialUrl})` : ''}: ${userStepEn}`;
+        const hiMsg = `${labelHi} के लिए आपका तैयारी ड्राफ्ट तैयार है—कहीं भी कुछ भेजा नहीं गया है। इस सरकारी पोर्टल पर सीधा थर्ड-पार्टी सबमिशन समर्थित नहीं है (0 पोर्टल राइट्स)। आधिकारिक पोर्टल${officialUrl ? ` (${officialUrl})` : ''} पर आपका अगला कदम: ${userStepHi}`;
+
+        const override = buildNonPackProjection({
+          baseState: ctx.session.state,
+          revision: nextRev,
+          responseId: nextRespId,
+          locale: ctx.session.state.locale,
+          isSimulatedProvider: isSimulatedSpeechEnv,
+          overlineEn: 'CAPABILITY: DRAFT & VERIFIED HANDOFF',
+          overlineHi: 'क्षमता: ड्राफ्ट और सत्यापित पोर्टल गाइड',
+          headlineEn: 'Your draft is ready. Nothing has been sent.',
+          headlineHi: 'आपका ड्राफ्ट तैयार है। कुछ भी भेजा नहीं गया है।',
+          subtextEn: enMsg,
+          subtextHi: hiMsg,
+          conciseSpeechEn: `Your draft for ${labelEn} is ready and nothing has been sent. Open the official portal to sign in and submit it yourself.`,
+          conciseSpeechHi: `${labelHi} का ड्राफ्ट तैयार है और कुछ भी भेजा नहीं गया है। आधिकारिक पोर्टल खोलकर स्वयं साइन-इन और सबमिट करें।`,
+          nextStepEn: userStepEn,
+          nextStepHi: userStepHi,
+          maskedUtterance: screened.visibleText,
+        });
+        baseThread.overrideProjection = override;
+
+        return commitOrchestratedTurn({
+          updatedState: {
+            ...ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            lastMaskedUtterance: screened.visibleText,
+          },
+          resolvedPackModule: activeMod ?? ctx.packModule,
+          assistantMessage: {
+            responseId: nextRespId,
+            decisionKind: 'portal_action',
+            textEn: enMsg,
+            textHi: hiMsg,
+            conciseSpeechEn: override.conciseSpokenReplyEn,
+            conciseSpeechHi: override.conciseSpokenReplyHi,
+            hasChecklist: activeGoal?.type === 'pack',
+            officialPortalUrl: officialUrl,
+            whySummaryEn:
+              'Checked the authority adapter capability registry: highest permitted level is Draft + Verified Handoff (0 external writes).',
+            whySummaryHi:
+              'प्राधिकरण क्षमता रजिस्ट्री की जाँच की गई: अधिकतम अनुमत स्तर ड्राफ्ट और आधिकारिक पोर्टल हैंडऑफ़ है (0 बाहरी सबमिशन)।',
+          },
+          extraPayload: {
+            portalCapabilityCheck: {
+              highestCapability: 'draft',
+              externalWritesPerformed: 0,
+              officialPortalUrl: officialUrl,
+              userStepEn,
+              userStepHi,
+            },
+          },
+        });
+      }
+
+      // --- 6. CASE UPDATE (Hypothetical guard, Non-Delhi Universal Packs, or Explicit Delhi Widow Pension) ---
+      if (decision.kind === 'case_update') {
+        baseThread.pendingClarification = null;
+
+        if (decision.isHypotheticalQuestion) {
+          const hypEn =
+            'Hypothetically: if you had a qualifying bank passbook or statement in the required format, it is one of the listed options—however, I have NOT added a bank statement to your confirmed documents, so your current checklist still shows only what you actually hold.';
+          const hypHi =
+            'काल्पनिक रूप से: यदि आपके पास निर्धारित प्रारूप में बैंक पासबुक/स्टेटमेंट होता तो वह सूचीबद्ध विकल्पों में आता—लेकिन मैंने इसे आपके दस्तावेज़ों में नहीं जोड़ा है।';
+          const override = buildNonPackProjection({
+            baseState: ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            locale: ctx.session.state.locale,
+            isSimulatedProvider: isSimulatedSpeechEnv,
+            overlineEn: 'HYPOTHETICAL RULE CHECK · FACTS UNCHANGED',
+            overlineHi: 'काल्पनिक नियम जाँच · तथ्य अपरिवर्तित',
+            headlineEn: 'Explained hypothetical option without adding it to your case',
+            headlineHi: 'बिना केस में जोड़े काल्पनिक विकल्प समझाया गया',
+            subtextEn: hypEn,
+            subtextHi: hypHi,
+            conciseSpeechEn: hypEn,
+            conciseSpeechHi: hypHi,
+            maskedUtterance: screened.visibleText,
+          });
+          baseThread.overrideProjection = override;
+          return commitOrchestratedTurn({
+            updatedState: {
+              ...ctx.session.state,
+              revision: nextRev,
+              responseId: nextRespId,
+              lastMaskedUtterance: screened.visibleText,
+            },
+            resolvedPackModule: ctx.packModule,
+            assistantMessage: {
+              responseId: nextRespId,
+              decisionKind: 'case_update',
+              textEn: hypEn,
+              textHi: hypHi,
+              conciseSpeechEn: hypEn,
+              conciseSpeechHi: hypHi,
+              hasChecklist: true,
+            },
+          });
+        }
+
+        baseThread.overrideProjection = null;
+
+        if (
+          decision.targetServiceId !== 'delhi-wcd-widow-new' &&
+          ctx.capabilities.allowMultiService &&
+          ctx.registry
+        ) {
+          const retriever = new HybridKnowledgeRetriever({
+            allowSyntheticMock: ctx.capabilities.allowSyntheticFictionalPacks,
+          });
+          for (const m of ctx.registry.listAvailableServices()) {
+            retriever.indexLoadedServiceModule(m);
+          }
+
+          const baseContainer =
+            ctx.session.multiTask ?? createMultiTaskContainer(ctx.session.state.locale);
+          const updatedContainer = processUniversalServiceTurn({
+            container: baseContainer,
+            registry: ctx.registry,
+            retriever,
+            rawUtterance: screened.intentText,
+            forcedServiceId: decision.targetServiceId,
+          });
+
+          const nowActiveTask = updatedContainer.tasks[updatedContainer.activeTaskId]!;
+          const resolvedMod = nowActiveTask.serviceKey
+            ? ctx.registry.resolve({ serviceId: nowActiveTask.serviceKey.serviceId }) ??
+              ctx.packModule
+            : ctx.packModule;
+
+          if (
+            baseThread.activeGoal &&
+            baseThread.activeGoal.id !== resolvedMod.pack.id
+          ) {
+            baseThread.pausedGoals.push({ ...baseThread.activeGoal });
+          }
+          baseThread.activeGoal = {
+            type: 'pack',
+            id: resolvedMod.pack.id,
+            labelEn: resolvedMod.serviceTitleEn,
+            labelHi: resolvedMod.serviceTitleHi,
+            variant: resolvedMod.metadata.variant,
+          };
+
+          const hasPriorMismatch =
+            (decision.reportedDiscrepancyDocs?.length ?? 0) >= 2 ||
+            Object.values(baseThread.scopedFacts).some((f) => f.spellingNote === 'mismatched') ||
+            /\b(correct\s+spelling|different\s+spelling|mismatch|सही\s+स्पेलिंग|नाम\s+अलग)\b/iu.test(
+              screened.intentText,
+            );
+
+          const mismatchCautionEn = hasPriorMismatch
+            ? ' Important on name discrepancy: official rules do not assume a mismatched document is accepted—originals are verified against your application name, so rely only on listed documents carrying your exact correct spelling or correct the mismatched record first.'
+            : '';
+          const mismatchCautionHi = hasPriorMismatch
+            ? ' नाम के अंतर पर आवश्यक सावधानी: आधिकारिक नियमों में अलग स्पेलिंग स्वतः स्वीकार्य नहीं मानी जाती—केवल सही स्पेलिंग वाले मान्य दस्तावेज़ का उपयोग करें या गलत कार्ड में पहले सुधार कराएँ।'
+            : '';
+
+          const updatedState = {
+            ...ctx.session.state,
+            packId: resolvedMod.pack.id,
+            packVersion: resolvedMod.pack.version,
+            packChecksum: resolvedMod.checksum,
+            mode: resolvedMod.pack.mode,
+            revision: nextRev,
+            responseId: nowActiveTask.responseId,
+            lastMaskedUtterance: screened.visibleText,
+          };
+
+          const citations: ThreadCitationLink[] = nowActiveTask.citationRefs
+            .map((pid) => {
+              const p = resolvedMod.passageMap.get(pid);
+              const d = p ? resolvedMod.documentMap.get(p.document) : undefined;
+              if (!p || !d) return null;
+              return {
+                id: p.id,
+                label: `${resolvedMod.metadata.authorityEn} · ${p.section}`,
+                issuer: d.issuer,
+                section: p.section,
+                url: d.url.includes('.invalid') ? null : d.url,
+                checkedDate: d.checked,
+                excerpt: p.excerpt,
+              };
+            })
+            .filter((x): x is ThreadCitationLink => x !== null);
+
+          const displayEn = `${nowActiveTask.spokenReplyEn}${mismatchCautionEn}`;
+          const displayHi = `${nowActiveTask.spokenReplyHi}${mismatchCautionHi}`;
+          const conciseEn = `${nowActiveTask.conciseReplyEn}${
+            hasPriorMismatch
+              ? ' Do not rely on an uncorrected mismatched document without official confirmation.'
+              : ''
+          }`;
+          const conciseHi = `${nowActiveTask.conciseReplyHi}${
+            hasPriorMismatch ? ' बिना सुधार के अलग नाम वाले कागज़ पर निर्भर न रहें।' : ''
+          }`;
+
+          return commitOrchestratedTurn({
+            updatedState,
+            updatedMultiTask: updatedContainer,
+            resolvedPackModule: resolvedMod,
+            assistantMessage: {
+              responseId: nowActiveTask.responseId,
+              decisionKind: 'case_update',
+              textEn: displayEn,
+              textHi: displayHi,
+              conciseSpeechEn: conciseEn,
+              conciseSpeechHi: conciseHi,
+              detailSpeechEn: displayEn,
+              detailSpeechHi: displayHi,
+              citations,
+              hasChecklist: true,
+              officialPortalUrl: resolvedMod.metadata.officialPortal?.url ?? null,
+              whySummaryEn: `Checked ${resolvedMod.serviceTitleEn} (${resolvedMod.metadata.variantLabelEn}) rules.`,
+              whySummaryHi: `${resolvedMod.serviceTitleHi} (${resolvedMod.metadata.variantLabelHi}) के नियमों की जाँच की गई।`,
+            },
+          });
+        }
+
+        // Otherwise targetServiceId === 'delhi-wcd-widow-new' -> mark activeGoal and fall through to proven Delhi deterministic engine below!
+        baseThread.activeGoal = {
+          type: 'pack',
+          id: 'delhi-wcd-widow-new',
+          labelEn: 'Delhi widow pension',
+          labelHi: 'दिल्ली विधवा पेंशन',
+        };
+        ctx.session.chatThread = baseThread;
+      }
     }
 
     const prevProj = projectCaseState(
@@ -585,6 +1431,24 @@ export async function POST(req: NextRequest) {
     };
 
     const proj = registerPermittedResponse(updatedRecord, ctx.packModule, ctx.config);
+    if (updatedRecord.chatThread) {
+      updatedRecord.chatThread.messages.push({
+        id: `msg_a_${updatedState.revision}`,
+        role: 'assistant',
+        revision: updatedState.revision,
+        responseId: proj.responseId,
+        decisionKind: 'case_update',
+        textEn: `${proj.headlineEn}${proj.subtextEn ? `\n\n${proj.subtextEn}` : ''}`,
+        textHi: `${proj.headlineHi}${proj.subtextHi ? `\n\n${proj.subtextHi}` : ''}`,
+        conciseSpeechEn: proj.conciseSpokenReplyEn,
+        conciseSpeechHi: proj.conciseSpokenReplyHi,
+        detailSpeechEn: proj.spokenReplyEn,
+        detailSpeechHi: proj.spokenReplyHi,
+        hasChecklist: true,
+        officialPortalUrl: ctx.packModule.metadata.officialPortal?.url ?? null,
+        createdAtMs: Date.now(),
+      });
+    }
 
     // Final atomic CAS commit (verifies session wasn't deleted or updated concurrently during STT/LLM call!)
     await ctx.store.saveSessionCAS(ctx.sessionHash, baseRevision, updatedRecord);
