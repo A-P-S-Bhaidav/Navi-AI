@@ -132,11 +132,11 @@
   "documents": [
     {
       "id": "ITD_RULE114_CR",
-      "title": "Income-tax Rules, 1962 (Rule 114(4)) & Instructions for Request For New PAN Card Or/ And Changes Or Correction in PAN Data",
+      "title": "Income-tax Rules, 1962 (Rule 114(4)) & Official Form/Instructions for Request For New PAN Card Or/ And Changes Or Correction in PAN Data",
       "issuer": "Income Tax Department, Ministry of Finance, Government of India",
-      "url": "https://www.incometax.gov.in/iec/foportal/",
-      "checked": "2026-12-28",
-      "snapshotSHA256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "url": "https://www.incometaxindia.gov.in/documents/d/guest/form-for-changes-in-pan-pdf",
+      "checked": "2026-12-29",
+      "snapshotSHA256": "c4ef87ac7c4147dad1397326c52c25cf288a744f497530b3de550fc011503913",
       "scope": "Official documentary requirements for Proof of PAN, Proof of Identity, Proof of Address, Proof of Date of Birth, and Proof of Change Requested"
     }
   ],

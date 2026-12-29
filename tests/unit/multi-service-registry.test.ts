@@ -276,7 +276,7 @@ describe('Universal Service Schema, ServiceRegistry & Mode Boundaries (U2)', () 
           issuer: 'Department of Higher Education',
           url: 'https://scholarships.gov.in/circular.pdf',
           checked: '2026-12-28',
-          snapshotSHA256: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+          snapshotSHA256: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
           scope: 'Official rules',
         },
       ],

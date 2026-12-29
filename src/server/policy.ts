@@ -85,9 +85,11 @@ export function resolveDeploymentCapabilities(
       !config.gates.paidProviderKillSwitch &&
       config.providerMode === 'live',
     allowPortalGuidance: true,
-    allowExtensionPairing: isSimulation || config.gates.enablePortalExtension,
-    allowPracticePortalSimulator: isSimulation || config.gates.enablePortalExtension,
-    allowSyntheticFictionalPacks: isSimulation || config.gates.enablePortalExtension,
+    // NAVI-REPAIR Section 6 & 7: General mode must NEVER expose fictional River Library or practice simulator
+    // merely because ENABLE_PORTAL_EXTENSION=true! Practice adapters live strictly in simulation mode.
+    allowExtensionPairing: isSimulation && config.gates.enablePortalExtension,
+    allowPracticePortalSimulator: isSimulation,
+    allowSyntheticFictionalPacks: isSimulation,
     failClosedOnMissingPack: false,
     idleTtlSeconds,
     absoluteTtlSeconds,

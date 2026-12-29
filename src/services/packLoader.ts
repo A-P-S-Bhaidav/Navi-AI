@@ -218,6 +218,25 @@ export function validateAndIndexPack(
     );
   }
 
+  // NAVI-REPAIR.md Section 8: Reject placeholder snapshot hashes and future-dated checks in reviewed & approved modes
+  if (pack.mode === 'reviewed' || pack.mode === 'approved') {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    for (const doc of pack.documents) {
+      if (/^(?:([0-9a-f])\1{15,}|(?:deadbeef|cafebabe|12345678)+)$/i.test(doc.snapshotSHA256)) {
+        throw new ServicePackError(
+          'PLACEHOLDER_SNAPSHOT_HASH',
+          `Document ${doc.id} in ${pack.id} uses a placeholder snapshotSHA256 digest.`,
+        );
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(doc.checked) || doc.checked > todayUtc) {
+        throw new ServicePackError(
+          'FUTURE_OR_INVALID_CHECKED_DATE',
+          `Document ${doc.id} in ${pack.id} has an invalid or future checked date "${doc.checked}".`,
+        );
+      }
+    }
+  }
+
   if (allowedModes.length === 1 && allowedModes[0] === 'approved') {
     if (options?.approvedExpectedId && pack.id !== options.approvedExpectedId) {
       throw new ServicePackError(

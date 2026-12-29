@@ -102,7 +102,7 @@ describe('Service Pack Validation & Mode Isolation', () => {
           issuer: 'Department of Higher Education',
           url: 'https://education.example.gov.in/gr-2026.pdf',
           checked: '2026-12-28',
-          snapshotSHA256: 'a'.repeat(64),
+          snapshotSHA256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
           scope: 'approved competition pack',
         },
       ],

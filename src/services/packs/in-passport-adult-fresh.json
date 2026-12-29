@@ -123,11 +123,11 @@
   "documents": [
     {
       "id": "MEA_PASSPORT_DOCS",
-      "title": "Passport Seva — Documents Required for Fresh Passport (Adult, Passport Rules 1980 as amended)",
+      "title": "Passport Seva — Application Form Instruction Booklet V3.0 (Documents Required for Fresh Passport, Passport Rules 1980 as amended)",
       "issuer": "Ministry of External Affairs, Government of India",
-      "url": "https://www.passportindia.gov.in/",
-      "checked": "2026-12-28",
-      "snapshotSHA256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "url": "https://www.passportindia.gov.in/AppOnlineProject/pdf/ApplicationformInstructionBooklet-V3.0.pdf",
+      "checked": "2026-12-29",
+      "snapshotSHA256": "3ba564aa54d839b805064cc47c22a9194682b65de2656c931cb25531e5745e2a",
       "scope": "Official public guidelines for Proof of Date of Birth and Proof of Present Address for ordinary fresh Indian passports",
       "effectivePeriod": "Includes G.S.R. 166(E) amendment effective 1 October 2023"
     }
