@@ -236,7 +236,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     message: string;
   } | null>(null);
   const [hasActiveSession, setHasActiveSession] = useState(false);
-  const [locale, setLocale] = useState<Locale>('en');
+  const [locale, setLocale] = useState<Locale>('hi');
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [projection, setProjection] = useState<CaseProjection | null>(null);
   const [speechPlan, setSpeechPlan] = useState<CompactSpeechPlan | null>(null);
@@ -1805,7 +1805,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `navi-ai-${projection.packId}-rev${reqRev}.pdf`;
+      a.download = 'navi-ai-preparation-draft.pdf';
       document.body.appendChild(a);
       a.click();
       a.remove();

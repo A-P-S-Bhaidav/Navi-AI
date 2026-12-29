@@ -402,6 +402,7 @@ export async function POST(req: NextRequest) {
       const activeUniv = nextMultiTask?.tasks[nextMultiTask.activeTaskId];
       if (nextMultiTask && activeUniv?.pending?.id === body.pendingId) {
         activeUniv.pending = null;
+        activeUniv.exportBlocked = activeUniv.intent === 'cited_only_inquiry';
         activeUniv.caseRevision += 1;
         nextState.revision += 1;
         nextState.responseId = `resp_r${nextState.revision}_${Date.now().toString(36)}`;

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'artifacts/screenshots');
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'qa-artifacts/screenshots');
 mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 async function assertNoHorizontalOverflow(page: Page, label: string) {
@@ -54,7 +54,7 @@ test.describe('Navi AI — End-to-End Bilingual Journey, Accessibility & Multi-V
 
     // Switch to English UI first to verify bilingual toggle, then back and forth
     await page.getByRole('button', { name: /Switch language|भाषा बदलें/i }).click();
-    await expect(page.locator('h1')).toContainText('What can I help you prepare?');
+    await expect(page.locator('h1')).toContainText('What paperwork do you need help with?');
 
     // Open Simulated Speech drawer and trigger Turn 1: Class 10 certificate (no birth cert)
     await page.locator('.sim-drawer summary').click();

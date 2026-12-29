@@ -7,26 +7,37 @@ import { useNaviSession } from './NaviContext';
 export function Header() {
   const {
     locale,
+    hasActiveSession,
     projection,
+    deploymentPolicy,
+    capabilities,
+    isSimulatedProvider,
+    isDemoPack,
     switchLanguage,
     setPrivacyModalOpen,
     setClearModalOpen,
+    openDocumentReviewSheet,
+    openPortalHandoff,
   } = useNaviSession();
 
   const moreDetailsRef = useRef<HTMLDetailsElement | null>(null);
   const isHi = locale === 'hi';
-  const isDemo = (projection?.mode ?? 'demo') === 'demo';
-  const isSim = projection?.isSimulatedProvider ?? true;
+  const showSimIndicator = isDemoPack || isSimulatedProvider || deploymentPolicy === 'simulation';
 
-  const demoTagText = isDemo
-    ? isSim
+  const demoTagText =
+    deploymentPolicy === 'simulation'
       ? isHi
-        ? 'सार्वजनिक उदाहरण · सिम्युलेटेड स्पीच'
-        : 'Public example · Simulated speech'
-      : isHi
-        ? 'सार्वजनिक उदाहरण'
-        : 'Public example'
-    : null;
+        ? 'अभ्यास सिमुलेशन · सिम्युलेटेड स्पीच'
+        : 'Practice simulation · Simulated speech'
+      : showSimIndicator
+        ? isSimulatedProvider
+          ? isHi
+            ? 'सार्वजनिक उदाहरण · सिम्युलेटेड स्पीच'
+            : 'Public example · Simulated speech'
+          : isHi
+            ? 'सार्वजनिक उदाहरण'
+            : 'Public example'
+        : null;
 
   const closeMoreMenu = () => {
     if (moreDetailsRef.current) {
@@ -58,6 +69,12 @@ export function Header() {
           aria-label={isHi ? 'मुख्य नियंत्रण' : 'Session controls'}
           className="header-actions"
         >
+          {hasActiveSession && projection?.hasFacts && (
+            <Link href="/case" className="header-btn desktop-only-action" style={{ textDecoration: 'none' }}>
+              {isHi ? 'केस फ़ाइल' : 'Case file'}
+            </Link>
+          )}
+
           <button
             type="button"
             className="header-btn"
@@ -100,6 +117,43 @@ export function Header() {
               {isHi ? 'अधिक' : 'More'}
             </summary>
             <div className="mobile-more-menu">
+              {hasActiveSession && projection?.hasFacts && (
+                <Link
+                  href="/case"
+                  className="mobile-more-item"
+                  style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}
+                  onClick={closeMoreMenu}
+                >
+                  {isHi ? 'केस फ़ाइल खोलें' : 'View case file'}
+                </Link>
+              )}
+
+              {capabilities.allowLocalDocumentReview && (
+                <button
+                  type="button"
+                  className="mobile-more-item"
+                  onClick={() => {
+                    closeMoreMenu();
+                    void openDocumentReviewSheet();
+                  }}
+                >
+                  {isHi ? 'दस्तावेज़ जोड़ें / जांचें' : 'Add or review document'}
+                </button>
+              )}
+
+              {hasActiveSession && capabilities.allowPortalGuidance && (
+                <button
+                  type="button"
+                  className="mobile-more-item"
+                  onClick={() => {
+                    closeMoreMenu();
+                    void openPortalHandoff();
+                  }}
+                >
+                  {isHi ? 'आधिकारिक वेबसाइट गाइड' : 'Official website guide'}
+                </button>
+              )}
+
               <button
                 type="button"
                 className="mobile-more-item"
@@ -110,6 +164,7 @@ export function Header() {
               >
                 {isHi ? 'गोपनीयता और कम डेटा' : 'Privacy & data settings'}
               </button>
+
               <button
                 type="button"
                 className="mobile-more-item"

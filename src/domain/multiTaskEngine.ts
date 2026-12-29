@@ -247,6 +247,29 @@ const INVENTORY_KEYWORD_DETECTORS: ReadonlyArray<{
   },
 ];
 
+function formatInventoryItemLabel(
+  mod: LoadedServiceModule | null,
+  itemId: string,
+  locale: 'en' | 'hi',
+): string {
+  if (mod) {
+    for (const row of mod.pack.checklist) {
+      for (const bundle of row.alternativeBundles ?? []) {
+        for (const opt of bundle) {
+          if (opt.optionId === itemId) {
+            return locale === 'hi' ? opt.labelHi : opt.labelEn;
+          }
+        }
+      }
+    }
+  }
+  return itemId
+    .replace(/_/g, ' ')
+    .replace(/\b(?:pan|dob|id|noc|psu)\b/gi, (m) => m.toUpperCase())
+    .replace(/\baadhaar\b/gi, 'Aadhaar')
+    .replace(/^[a-z]/, (c) => c.toUpperCase());
+}
+
 function detectInventoryMentions(
   mod: LoadedServiceModule,
   sanitizedText: string,
@@ -425,18 +448,25 @@ function recomputeTaskProjection(
 
   if (plan.coveredMandatoryCount === plan.totalMandatoryCount && plan.totalMandatoryCount > 0) {
     task.exportBlocked = false;
-    const carryList = plan.distinctItemsToCarry.map((i) => i.replace(/_/g, ' ')).join(', ');
+    const carryListEn = plan.distinctItemsToCarry
+      .map((i) => formatInventoryItemLabel(mod, i, 'en'))
+      .join(', ');
+    const carryListHi = plan.distinctItemsToCarry
+      .map((i) => formatInventoryItemLabel(mod, i, 'hi'))
+      .join(', ');
     task.headlineEn = `${mod.serviceTitleEn} · Preparation draft ready (${plan.coveredMandatoryCount}/${plan.totalMandatoryCount} covered)`;
     task.headlineHi = `${mod.serviceTitleHi} · तैयारी ड्राफ्ट उपलब्ध (${plan.coveredMandatoryCount}/${plan.totalMandatoryCount} पूर्ण)`;
-    task.spokenReplyEn = `${prefixEn}Your reported documents (${carryList}) cover the listed requirements. Final verification belongs to ${mod.officeNameEn}.`;
-    task.spokenReplyHi = `${prefixHi}आपके बताए गए कागज़ (${carryList}) सूचीबद्ध आवश्यकताओं को पूरा करते हैं। अंतिम सत्यापन ${mod.officeNameHi} करेगा।`;
-    task.conciseReplyEn = `${prefixEn}Listed documents covered (${carryList}). Review your preparation checklist.`;
+    task.spokenReplyEn = `${prefixEn}Your reported documents (${carryListEn}) cover the listed requirements. Final verification belongs to ${mod.officeNameEn}.`;
+    task.spokenReplyHi = `${prefixHi}आपके बताए गए कागज़ (${carryListHi}) सूचीबद्ध आवश्यकताओं को पूरा करते हैं। अंतिम सत्यापन ${mod.officeNameHi} करेगा।`;
+    task.conciseReplyEn = `${prefixEn}Listed documents covered (${carryListEn}). Review your preparation checklist.`;
     task.conciseReplyHi = `${prefixHi}सूचीबद्ध कागज़ पूरे हैं। अपनी तैयारी सूची जांचें।`;
     return;
   }
 
   task.exportBlocked = false;
-  const missingList = plan.newlyRequestedItems.map((i) => i.replace(/_/g, ' ')).join(', ');
+  const missingList = plan.newlyRequestedItems
+    .map((i) => formatInventoryItemLabel(mod, i, 'en'))
+    .join(', ');
   const rejectedMsgEn =
     plan.rejectedNotices && plan.rejectedNotices.length > 0
       ? `${plan.rejectedNotices[0]!.explanationEn} `
@@ -851,6 +881,10 @@ export function confirmUniversalTaskPending(params: {
         committedRevision: task.caseRevision,
         actionId: params.actionId,
       };
+      if (task.serviceKey) {
+        const parentMod = params.registry.resolve({ serviceId: task.serviceKey.serviceId });
+        if (parentMod) recomputeTaskProjection(parentMod, task);
+      }
       next.tasks[subId] = subTask;
       next.activeTaskId = subId;
       return { ok: true, container: next };
@@ -1056,8 +1090,8 @@ export function projectUniversalTaskToCaseProjection(
       key: `inv_${it.itemId}_${idx}`,
       labelEn: 'Reported document',
       labelHi: 'बताया गया दस्तावेज़',
-      valueEn: `${it.itemId.replace(/_/g, ' ')}${it.ownershipRelation === 'household' ? ' (household)' : ''}`,
-      valueHi: `${it.itemId.replace(/_/g, ' ')}${it.ownershipRelation === 'household' ? ' (घरेलू)' : ''}`,
+      valueEn: `${formatInventoryItemLabel(mod, it.itemId, 'en')}${it.ownershipRelation === 'household' ? ' (household)' : ''}`,
+      valueHi: `${formatInventoryItemLabel(mod, it.itemId, 'hi')}${it.ownershipRelation === 'household' ? ' (घरेलू)' : ''}`,
       turnId: `r${task.caseRevision}`,
       isUpdatedAtCurrentRevision: true,
       sourceIds: task.citationRefs.slice(0, 2),

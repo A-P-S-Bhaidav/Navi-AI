@@ -1,15 +1,34 @@
 'use client';
 
-import React, { useId, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useNaviSession } from './NaviContext';
-import { MicIcon, ReplayIcon, SpeakerIcon, StopIcon } from './Icons';
+import {
+  ArrowLeftIcon,
+  DocumentIcon,
+  ExternalLinkIcon,
+  MicIcon,
+  ReplayIcon,
+  SpeakerIcon,
+  StopIcon,
+} from './Icons';
 
 export function WorkspaceView() {
   const {
+    initialized,
+    serviceUnavailableError,
     hasActiveSession,
     locale,
     projection,
+    speechPlan,
+    deploymentPolicy,
+    capabilities,
+    isSimulatedProvider,
+    isDemoPack,
+    availableServices,
+    multiTaskSummary,
+    idleRemainingSeconds,
+    idleWarningVisible,
     simulatedClips,
     isRecording,
     recordingSeconds,
@@ -21,6 +40,7 @@ export function WorkspaceView() {
     cooldownSeconds,
     errorBanner,
     unsentTurn,
+    activeDocuments,
     liveAnnouncement,
     startMicrophoneCapture,
     finishMicrophoneCapture,
@@ -34,47 +54,141 @@ export function WorkspaceView() {
     resendHeldTurn,
     discardHeldTurn,
     performControlAction,
+    switchActiveService,
+    returnToParentServiceTask,
+    consentCrossTaskReuse,
+    keepSessionWorking,
     openSourcePassage,
+    openDocumentReviewSheet,
+    openPortalHandoff,
     setAudioExportModalOpen,
+    refreshCanonicalSession,
   } = useNaviSession();
 
   const [typeExpanded, setTypeExpanded] = useState(false);
   const [typedValue, setTypedValue] = useState('');
   const [showEnglishQuestionMeaning, setShowEnglishQuestionMeaning] = useState(false);
+  const [editingService, setEditingService] = useState(false);
+  const [selectedServiceId, setSelectedServiceId] = useState('');
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const typeInputId = useId();
   const typeHintId = useId();
+  const serviceSelectId = useId();
 
   const isHi = locale === 'hi';
-  const isDemo = (projection?.mode ?? 'demo') === 'demo';
-  const isSim = projection?.isSimulatedProvider ?? true;
   const hasFacts = projection?.hasFacts ?? false;
   const pending = projection?.pendingConfirmation ?? null;
+  const isServiceCommitted =
+    Boolean(projection) &&
+    (deploymentPolicy === 'competition'
+      ? hasActiveSession || hasFacts
+      : (projection?.revision ?? 0) > 0 || hasFacts || Boolean(pending));
 
-  // Dynamic top overline matching Section 4.3 states
-  let voiceOverline = isHi ? 'यहाँ से शुरू करें' : 'Your question';
+  // M05 Fail-Closed Unavailable State (zero Delhi fallback, sample data, or uploader!)
+  if (initialized && serviceUnavailableError) {
+    return (
+      <main id="main-content" className="workspace-grid">
+        <section
+          className="voice-column"
+          aria-label={isHi ? 'सेवा अनुपलब्ध' : 'Service unavailable'}
+        >
+          <div>
+            <div className="overline" lang={isHi ? 'hi' : 'en'}>
+              {isHi ? 'कॉन्फ़िगरेशन अनुपलब्ध' : 'Service unavailable'}
+            </div>
+            <h1 className="voice-headline" lang={isHi ? 'hi' : 'en'}>
+              {isHi
+                ? 'निर्धारित सेवा नियम पैक अभी उपलब्ध नहीं है।'
+                : 'The assigned service pack is currently unavailable.'}
+            </h1>
+            <p className="voice-subtext" lang={isHi ? 'hi' : 'en'}>
+              {isHi
+                ? 'गलत या अप्रमाणित सलाह देने के बजाय यह सत्र सुरक्षित रूप से बंद रखा गया है। कृपया पुनः प्रयास करें या आयोजक से संपर्क करें।'
+                : 'To avoid unverified guidance, Navi AI fails closed when the assigned service manifest cannot be loaded. Retry shortly or contact support.'}
+            </p>
+          </div>
+          <div className="controls-row">
+            <button
+              type="button"
+              className="btn-signal"
+              onClick={() => void refreshCanonicalSession()}
+            >
+              {isHi ? 'पुनः प्रयास करें' : 'Retry'}
+            </button>
+          </div>
+        </section>
+        <section className="paper-column surface-paper">
+          <div className="overline">{serviceUnavailableError.code}</div>
+          <p className="paper-sub">{serviceUnavailableError.message}</p>
+        </section>
+      </main>
+    );
+  }
+
+  let voiceOverline = isHi ? 'कागज़ात सहायक' : 'Paperwork guide';
   if (isRecording) {
     voiceOverline = isHi ? 'सुन रहे हैं' : 'Listening';
   } else if (isProcessingTurn) {
     voiceOverline = isHi ? 'आपका जवाब जाँचा जा रहा है' : 'Checking your answer';
-  } else if (projection) {
+  } else if (projection && isServiceCommitted) {
     voiceOverline = isHi ? projection.overlineHi : projection.overlineEn;
   }
 
-  const headline = projection
-    ? isHi
-      ? projection.headlineHi
-      : projection.headlineEn
-    : isHi
-      ? 'आप किस काम में मदद चाहती हैं?'
-      : 'What can I help you prepare?';
+  const headline =
+    projection && isServiceCommitted
+      ? isHi
+        ? projection.headlineHi
+        : projection.headlineEn
+      : isHi
+        ? 'आपको किस काम के लिए कागज़ तैयार करने हैं?'
+        : 'What paperwork do you need help with?';
 
-  const subtext = projection
-    ? isHi
-      ? projection.subtextHi
-      : projection.subtextEn
-    : isHi
-      ? 'दिल्ली विधवा पेंशन के नए आवेदन की तैयारी के लिए हिन्दी, हिंग्लिश या अंग्रेज़ी में बोलें। हम देखेंगे कि आपके पास कौन से कागज़ पहले से मौजूद हैं।'
-      : 'Speak in Hindi, Hinglish or English to check which documents you already have for a new Delhi widow pension application.';
+  const subtext =
+    projection && isServiceCommitted
+      ? isHi
+        ? projection.subtextHi
+        : projection.subtextEn
+      : deploymentPolicy === 'competition'
+        ? isHi
+          ? 'इस निर्धारित सेवा के लिए आपके पास कौन से कागज़ हैं, हिन्दी, हिंग्लिश या अंग्रेज़ी में बोलकर या लिखकर बताएँ।'
+          : 'Speak or type in Hindi, Hinglish or English to check your documents for the assigned service.'
+        : isHi
+          ? 'बताएँ कि आप किस काम के लिए आवेदन करना चाहते हैं, या अपने किसी कागज़ के बारे में पूछें।'
+          : 'Tell me what you want to do, or ask about a paper you already have.';
+
+  // UX01: At most two short static examples; clicking prefills draft input without auto-sending!
+  const staticExamples =
+    deploymentPolicy === 'competition'
+      ? [
+          {
+            en: 'Birth certificate nahi hai, par dasvi ka certificate hai.',
+            hi: 'बर्थ सर्टिफिकेट नहीं है, पर दसवीं का सर्टिफिकेट है।',
+          },
+          {
+            en: 'Paanch saal ka address proof nahi hai.',
+            hi: 'पाँच साल का एड्रेस प्रूफ नहीं है।',
+          },
+        ]
+      : [
+          {
+            en: 'I need a passport. Which papers can I use?',
+            hi: 'मुझे पासपोर्ट बनवाना है। कौन से कागज़ लगेंगे?',
+          },
+          {
+            en: 'My name is different on two papers.',
+            hi: 'मेरे दो कागज़ों में नाम अलग-अलग है।',
+          },
+        ];
+
+  const openAndFocusTypedBox = (prefillText?: string) => {
+    setTypeExpanded(true);
+    if (typeof prefillText === 'string') {
+      setTypedValue(prefillText);
+    }
+    setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 20);
+  };
 
   const handleTypedSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,7 +208,21 @@ export function WorkspaceView() {
     }
   };
 
+  const handleServiceSwitchSubmit = async () => {
+    if (!selectedServiceId) return;
+    setEditingService(false);
+    await switchActiveService(selectedServiceId);
+  };
+
   const primarySourceId = projection?.nextAction.sourceIds[0] ?? 'F1';
+  const showHearDetails =
+    Boolean(speechPlan?.hasHearDetailsOption) || Boolean(projection?.lowBandwidthMode);
+
+  const previewChecklistRows = projection
+    ? projection.checklist
+        .filter((r) => r.status === 'reported' || r.status === 'clarify' || r.status === 'missing')
+        .slice(0, 4)
+    : [];
 
   return (
     <main id="main-content" className="workspace-grid">
@@ -103,14 +231,142 @@ export function WorkspaceView() {
         {liveAnnouncement}
       </div>
 
-      {/* LEFT COLUMN: DARK INK VOICE WORK SURFACE (59%) */}
+      {/* LEFT COLUMN: DARK INK VOICE WORK SURFACE (58–59%) */}
       <section
         className="voice-column"
         aria-label={isHi ? 'आवाज़ बातचीत क्षेत्र' : 'Voice conversation workspace'}
       >
         <div>
+          {/* UX14: 1-Minute Session Idle Warning with single free Keep Working action */}
+          {idleWarningVisible && (
+            <div className="status-banner" role="alert" style={{ marginBottom: '1rem' }}>
+              <strong>
+                {isHi
+                  ? 'आपका निजी सत्र एक मिनट में खत्म होगा। जारी रखें?'
+                  : 'Your private session ends in one minute. Keep working?'}
+              </strong>
+              <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-outline-paper"
+                  onClick={() => void keepSessionWorking()}
+                >
+                  {isHi ? 'जारी रखें' : 'Keep working'}
+                </button>
+                {idleRemainingSeconds !== null && (
+                  <span style={{ fontSize: '0.825rem', color: 'var(--paper-subtle)' }}>
+                    {idleRemainingSeconds}s
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Editable Service Context Strip & Subordinate Task Return (UX02, UX06) */}
+          {hasActiveSession && projection && isServiceCommitted && (
+            <div className="service-context-bar">
+              <div className="service-context-pill">
+                <span>
+                  {isHi ? projection.serviceTitleHi : projection.serviceTitleEn}
+                  {projection.mode === 'synthetic'
+                    ? isHi
+                      ? ' · अभ्यास उदाहरण (काल्पनिक नियम)'
+                      : ' · Practice example (fictional rules)'
+                    : ''}
+                </span>
+                {capabilities.allowMultiService && availableServices.length > 1 && !editingService && (
+                  <button
+                    type="button"
+                    className="source-link-btn"
+                    style={{ minBlockSize: '2.25rem', fontSize: '0.825rem' }}
+                    onClick={() => {
+                      setSelectedServiceId(projection.packId);
+                      setEditingService(true);
+                    }}
+                  >
+                    {isHi ? 'बदलें' : 'Change'}
+                  </button>
+                )}
+              </div>
+
+              {multiTaskSummary?.parentTaskId && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ minBlockSize: '2.25rem', padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                  onClick={() => void returnToParentServiceTask()}
+                >
+                  <ArrowLeftIcon />
+                  <span>{isHi ? 'मूल आवेदन पर लौटें' : 'Back to previous task'}</span>
+                </button>
+              )}
+
+              {editingService && (
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', width: '100%', marginTop: '0.35rem' }}>
+                  <label htmlFor={serviceSelectId} className="visually-hidden">
+                    {isHi ? 'सेवा चुनें' : 'Select paperwork service'}
+                  </label>
+                  <select
+                    id={serviceSelectId}
+                    className="service-context-select"
+                    value={selectedServiceId}
+                    onChange={(e) => setSelectedServiceId(e.target.value)}
+                  >
+                    {availableServices.map((srv) => (
+                      <option key={srv.serviceId} value={srv.serviceId}>
+                        {isHi
+                          ? `${srv.titleHi} · ${srv.variantLabelHi}`
+                          : `${srv.titleEn} · ${srv.variantLabelEn}`}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-outline-paper"
+                    style={{ minBlockSize: '2.5rem', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
+                    onClick={() => void handleServiceSwitchSubmit()}
+                  >
+                    {isHi ? 'लागू करें' : 'Switch'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ minBlockSize: '2.5rem', fontSize: '0.85rem' }}
+                    onClick={() => setEditingService(false)}
+                  >
+                    {isHi ? 'रद्द करें' : 'Cancel'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* UX16: Cross-task shared evidence reuse permission prompt */}
+          {multiTaskSummary &&
+            multiTaskSummary.pendingCrossTaskConsentItems.length > 0 && (
+              <div className="status-banner" role="status" style={{ marginBottom: '1rem' }}>
+                <strong>
+                  {isHi
+                    ? 'पहले बताए गए कागज़ का प्रकार इस सूची में भी इस्तेमाल करें?'
+                    : 'Use the document type you confirmed earlier for this checklist too?'}
+                </strong>
+                <div style={{ display: 'flex', gap: '0.625rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-outline-paper"
+                    style={{ minBlockSize: '2.5rem', fontSize: '0.875rem' }}
+                    onClick={() =>
+                      void consentCrossTaskReuse(multiTaskSummary.pendingCrossTaskConsentItems)
+                    }
+                  >
+                    {isHi ? 'हाँ, इस्तेमाल करें' : 'Use earlier document'}
+                  </button>
+                </div>
+              </div>
+            )}
+
           <div className="overline" lang={isHi ? 'hi' : 'en'}>
-            {isDemo && (
+            {(isDemoPack || isSimulatedProvider) && (
               <span className="mobile-demo-prefix">
                 {isHi ? 'सार्वजनिक उदाहरण  /  ' : 'Public example  /  '}
               </span>
@@ -130,24 +386,30 @@ export function WorkspaceView() {
             {subtext}
           </p>
 
-          {/* Single sample utterance on initial idle screen (never pre-filled as user input!) */}
-          {!hasActiveSession && !hasFacts && (
-            <p
-              style={{
-                marginTop: '1rem',
-                fontSize: '0.9375rem',
-                color: 'var(--paper-subtle)',
-                maxWidth: '48ch',
-              }}
-            >
-              {isHi
-                ? 'उदाहरण: “दिल्ली में विधवा पेंशन के लिए अप्लाई करना है। बर्थ सर्टिफिकेट नहीं है, पर दसवीं का सर्टिफिकेट है।”'
-                : 'Sample utterance: “Delhi mein widow pension ke liye apply karna hai. Birth certificate nahi hai, par dasvi ka certificate hai.”'}
-            </p>
+          {/* UX01: At most two static prefill-only examples on initial arrival */}
+          {!isServiceCommitted && !hasFacts && (
+            <div className="example-prompts-block">
+              <div className="overline" style={{ color: 'var(--paper-subtle)' }}>
+                {isHi ? 'पूछकर देखें' : 'Try asking'}
+              </div>
+              {staticExamples.map((ex, idx) => {
+                const text = isHi ? ex.hi : ex.en;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="example-prompt-btn"
+                    onClick={() => openAndFocusTypedBox(text)}
+                  >
+                    “{text}”
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {/* Real audio analyser waveform ONLY while actively recording (Section 4.3) */}
+        {/* Real audio analyser waveform ONLY while actively recording */}
         {isRecording && (
           <div
             className="waveform-strip"
@@ -220,7 +482,7 @@ export function WorkspaceView() {
           <div className="status-banner" role="status">
             <strong>
               {isHi
-                ? 'धीमा कनेक्शन दिखा? आप कम डेटा मोड चालू कर सकती हैं।'
+                ? 'धीमा कनेक्शन दिखा? आप कम डेटा मोड चालू कर सकते हैं।'
                 : 'Slow connection detected. Switch to Use less data?'}
             </strong>
             <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
@@ -246,7 +508,7 @@ export function WorkspaceView() {
           </div>
         )}
 
-        {/* Primary & Secondary Action Area */}
+        {/* Primary & Secondary Action Area — strictly ONE dominant yellow action per visible state */}
         <div>
           <div className="controls-row">
             {pending ? (
@@ -356,8 +618,8 @@ export function WorkspaceView() {
                           ? 'आगे बोलें'
                           : 'Speak again'
                         : isHi
-                          ? 'बोलना शुरू करें'
-                          : 'Start speaking'}
+                          ? 'बोलें'
+                          : 'Speak'}
                   </span>
                 </button>
 
@@ -366,12 +628,32 @@ export function WorkspaceView() {
                     <button
                       type="button"
                       className="btn-ghost"
-                      disabled={isProcessingTurn || isMuted}
+                      disabled={isProcessingTurn}
                       onClick={() => void replayCurrentAudio()}
                     >
                       <ReplayIcon />
-                      <span>{isHi ? 'फिर से सुनें' : 'Replay'}</span>
+                      <span>{isHi ? 'सुनें' : 'Replay'}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      disabled={isProcessingTurn}
+                      onClick={() => void replayCurrentAudio({ slowPace: true })}
+                    >
+                      <span>{isHi ? 'धीरे सुनें' : 'Slower'}</span>
+                    </button>
+
+                    {showHearDetails && (
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        disabled={isProcessingTurn}
+                        onClick={() => void replayCurrentAudio({ fullDetail: true })}
+                      >
+                        {isHi ? 'पूरी बात सुनें' : 'Hear details'}
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -383,38 +665,118 @@ export function WorkspaceView() {
                       <span>
                         {isMuted
                           ? isHi
-                            ? 'आवाज़ चालू (कैप्शन सक्रिय)'
+                            ? 'आवाज़ चालू'
                             : 'Unmute'
                           : isHi
                             ? 'म्यूट'
                             : 'Mute'}
                       </span>
                     </button>
-
-                    {projection?.lowBandwidthMode && (
-                      <button
-                        type="button"
-                        className="btn-ghost"
-                        disabled={isMuted}
-                        onClick={() => void replayCurrentAudio({ fullDetail: true })}
-                      >
-                        {isHi ? 'पूरी बात सुनें' : 'Hear details'}
-                      </button>
-                    )}
                   </>
                 )}
               </>
             )}
           </div>
 
-          {/* Credential-free simulated speech drawer ONLY in demo + fixture mode (Section 0.1 & 5.4) */}
-          {isDemo && isSim && (
+          {/* UX01 Subordinate actions: Type instead & Add a document (Add a document omitted in competition mode!) */}
+          <div className="subordinate-actions-row">
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-expanded={typeExpanded}
+              onClick={() => {
+                if (typeExpanded) {
+                  setTypeExpanded(false);
+                } else {
+                  openAndFocusTypedBox();
+                }
+              }}
+            >
+              {typeExpanded
+                ? isHi
+                  ? 'टाइप बॉक्स बंद करें'
+                  : 'Hide typing'
+                : isHi
+                  ? 'टाइप करके लिखें'
+                  : 'Type instead'}
+            </button>
+
+            {capabilities.allowLocalDocumentReview && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void openDocumentReviewSheet()}
+              >
+                <DocumentIcon />
+                <span>
+                  {activeDocuments.length > 0
+                    ? isHi
+                      ? `दस्तावेज़ जांचें (${activeDocuments.length})`
+                      : `Review documents (${activeDocuments.length})`
+                    : isHi
+                      ? 'दस्तावेज़ जोड़ें'
+                      : 'Add a document'}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {typeExpanded && (
+            <form className="type-fallback-form" onSubmit={(e) => void handleTypedSubmit(e)}>
+              <label htmlFor={typeInputId}>
+                {isHi
+                  ? 'अपना सवाल या जवाब लिखें (हिन्दी, हिंग्लिश या अंग्रेज़ी)'
+                  : 'Type your question or answer (Hindi, Hinglish, or English)'}
+              </label>
+              <span id={typeHintId} style={{ fontSize: '0.8125rem', color: 'var(--paper-subtle)' }}>
+                {isHi
+                  ? 'केवल दस्तावेज़ का प्रकार और अवधि लिखें; कोई पहचान संख्या या ओटीपी न लिखें।'
+                  : 'Include only document types and durations — omit personal ID numbers and OTPs.'}
+              </span>
+              <textarea
+                ref={textareaRef}
+                id={typeInputId}
+                name="utterance"
+                rows={2}
+                maxLength={1000}
+                required
+                aria-describedby={typeHintId}
+                enterKeyHint="send"
+                className="type-fallback-input"
+                value={typedValue}
+                onChange={(e) => setTypedValue(e.target.value)}
+                onKeyDown={handleTextareaKeyDown}
+              />
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="submit"
+                  className="btn-paper-primary"
+                  disabled={isProcessingTurn || cooldownSeconds > 0}
+                >
+                  {isHi ? 'भेजें' : 'Send'}
+                </button>
+                {hasActiveSession && (
+                  <button
+                    type="button"
+                    className="btn-outline-paper"
+                    disabled={isProcessingTurn}
+                    onClick={() => void performControlAction({ action: 'referral' })}
+                  >
+                    {isHi ? 'मुझे नहीं पता' : "I don't know"}
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+
+          {/* Closed "Try a sample conversation" disclosure ONLY in local demo + simulated mode (Section 3.2) */}
+          {isDemoPack && isSimulatedProvider && deploymentPolicy !== 'competition' && (
             <div style={{ marginTop: '1rem' }}>
               <details className="sim-drawer">
                 <summary>
                   {isHi
-                    ? 'सार्वजनिक उदाहरण · सिम्युलेटेड स्पीच क्लिप चलाएँ'
-                    : 'Public example · Try simulated speech turns'}
+                    ? 'नमूना बातचीत आज़माएँ (सिम्युलेटेड स्पीच)'
+                    : 'Try a sample conversation (simulated speech)'}
                 </summary>
                 <div className="sim-clips-list">
                   {(simulatedClips.length > 0
@@ -477,103 +839,45 @@ export function WorkspaceView() {
             </div>
           )}
 
-          {/* Footer: PII warning + quiet "Type instead" disclosure */}
+          {/* Footer: PII safeguard reminder */}
           <div className="voice-footer">
             <span>
               {isHi
                 ? 'पहचान संख्या, बैंक विवरण और ओटीपी साझा न करें।'
                 : 'Please leave out ID numbers, bank details and OTPs.'}
             </span>
-            <button
-              type="button"
-              className="btn-ghost"
-              aria-expanded={typeExpanded}
-              onClick={() => setTypeExpanded((prev) => !prev)}
-            >
-              {typeExpanded
-                ? isHi
-                  ? 'टाइप बॉक्स बंद करें'
-                  : 'Hide typing'
-                : isHi
-                  ? 'टाइप करके लिखें'
-                  : 'Type instead'}
-            </button>
           </div>
-
-          {typeExpanded && (
-            <form className="type-fallback-form" onSubmit={(e) => void handleTypedSubmit(e)}>
-              <label htmlFor={typeInputId}>
-                {isHi
-                  ? 'अपना जवाब लिखें (हिन्दी, हिंग्लिश या अंग्रेज़ी)'
-                  : 'Type your answer (Hindi, Hinglish, or English)'}
-              </label>
-              <span id={typeHintId} style={{ fontSize: '0.8125rem', color: 'var(--paper-subtle)' }}>
-                {isHi
-                  ? 'केवल दस्तावेज़ का प्रकार और अवधि लिखें; कोई नंबर या पता न लिखें।'
-                  : 'Include only document types and durations — omit personal ID numbers.'}
-              </span>
-              <textarea
-                id={typeInputId}
-                name="utterance"
-                rows={2}
-                maxLength={1000}
-                required
-                aria-describedby={typeHintId}
-                enterKeyHint="send"
-                className="type-fallback-input"
-                value={typedValue}
-                onChange={(e) => setTypedValue(e.target.value)}
-                onKeyDown={handleTextareaKeyDown}
-              />
-              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                <button
-                  type="submit"
-                  className="btn-signal"
-                  style={{ minInlineSize: '9.5rem', minBlockSize: '2.875rem', fontSize: '0.95rem' }}
-                  disabled={isProcessingTurn || cooldownSeconds > 0}
-                >
-                  {isHi ? 'जवाब भेजें' : 'Send answer'}
-                </button>
-                {hasActiveSession && (
-                  <button
-                    type="button"
-                    className="btn-outline-paper"
-                    disabled={isProcessingTurn}
-                    onClick={() => void performControlAction({ action: 'referral' })}
-                  >
-                    {isHi ? 'मुझे नहीं पता' : "I don't know"}
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
         </div>
       </section>
 
-      {/* RIGHT COLUMN: WARM PAPER CASE FILE PANEL (41%) */}
+      {/* RIGHT COLUMN: WARM PAPER CASE FILE PANEL (41–42%) */}
       <section
         className="paper-column surface-paper"
         aria-label={isHi ? 'आपकी केस फ़ाइल' : 'Your case file'}
       >
         <div className={hasFacts ? 'paper-filehead-compact-hide' : undefined}>
           <div className="overline">
-            {projection
-              ? isHi
-                ? projection.serviceTitleHi
-                : projection.serviceTitleEn
+            {projection && isServiceCommitted
+              ? multiTaskSummary?.coverageLevel === 'cited_information'
+                ? isHi
+                  ? 'संदर्भित आधिकारिक जानकारी'
+                  : 'Cited official information'
+                : isHi
+                  ? `${projection.serviceTitleHi} · केवल तैयारी मसौदा`
+                  : `${projection.serviceTitleEn} · Preparation only`
               : isHi
-                ? 'तैयारी ड्राफ़्ट'
+                ? 'तैयारी मसौदा'
                 : 'Preparation draft'}
           </div>
           <h2 className="paper-heading">{isHi ? 'आपकी केस फ़ाइल' : 'Your case file'}</h2>
           <p className="paper-sub">
             {hasFacts
               ? isHi
-                ? 'ज़िला कार्यालय के लिए तैयारी ड्राफ़्ट'
-                : 'Draft for the district office'
+                ? 'यह मसौदा है। अभी कुछ भी भेजा नहीं गया है।'
+                : 'This is a draft. Nothing has been sent.'
               : isHi
-                ? 'आपके जवाब और आवश्यक कागज़ों की सूची यहाँ दिखाई देगी।'
-                : 'Your answers and the papers you may need will appear here.'}
+                ? 'आपके बताए गए कागज़ और अगला कदम यहाँ संक्षेप में दिखेंगे।'
+                : 'Your reported papers and the single clearest next step will appear here.'}
           </p>
         </div>
 
@@ -581,28 +885,28 @@ export function WorkspaceView() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', borderTop: '1px solid var(--ink-border)', paddingTop: '1.25rem' }}>
             <div>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 650, marginBottom: '0.35rem' }}>
-                {isHi ? 'यह सहायक क्या करता है' : 'What Navi AI can do'}
+                {isHi ? 'यहाँ आपको क्या मिलेगा' : 'What you will get'}
               </h3>
               <p className="paper-sub">
                 {isHi
-                  ? 'यह आपके पास मौजूद वैकल्पिक कागज़ों को पहचानता है, केवल ज़रूरी सवाल पूछता है, और किसी अस्पष्ट नियम पर कार्यालय से पूछने के लिए सटीक सवाल तैयार करता है।'
-                  : 'Checks which listed alternative documents you already have, asks only questions that change your next step, and writes an exact question for an officer when rules leave a gap.'}
+                  ? 'आधिकारिक नियमों के उद्धरण के साथ सीधा जवाब, आपके पास मौजूद वैकल्पिक कागज़ों की सूची, और किसी अस्पष्ट नियम पर संबंधित दफ़्तर से पूछने के लिए सटीक सवाल।'
+                  : 'A direct answer linked to official rules, a personal checklist of valid alternative papers you already have, and an exact question for the office when a rule leaves a gap.'}
               </p>
             </div>
             <div>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 650, marginBottom: '0.35rem' }}>
-                {isHi ? 'यह सहायक क्या नहीं करता' : 'What Navi AI cannot do'}
+                {isHi ? 'गोपनीयता और सीमाएँ' : 'Limits & privacy'}
               </h3>
               <p className="paper-sub">
                 {isHi
-                  ? 'यह पात्रता का अंतिम निर्णय नहीं करता, कागज़ों को प्रमाणित या अपलोड नहीं करता, और सरकारी पोर्टल पर आवेदन जमा नहीं करता।'
-                  : 'Does not decide eligibility, certify or upload documents, promise payment, or submit an official government application.'}
+                  ? 'यह सहायक पात्रता का निर्णय नहीं करता, कागज़ों की प्रामाणिकता प्रमाणित नहीं करता, और सरकारी पोर्टल पर आवेदन जमा नहीं करता। निष्क्रिय सत्र 10 मिनट में स्वतः मिट जाता है।'
+                  : 'Navi AI prepares drafts only — it never decides eligibility, certifies authenticity, or submits an official government form. Inactive sessions clear automatically after 10 minutes.'}
               </p>
             </div>
           </div>
         ) : (
           <>
-            {/* Confirmed facts list keeping Time in Delhi and Residence evidence/period distinct */}
+            {/* Confirmed facts list */}
             {projection && projection.reportedFacts.length > 0 && (
               <div>
                 <dl className="facts-dl">
@@ -629,59 +933,89 @@ export function WorkspaceView() {
               </div>
             )}
 
-            {/* Full-bleed yellow emphasis area for the office question / next action */}
-            {projection && (
-              <div className="next-step-band surface-signal">
+            {/* UX03: During a pending confirmation, show proposed change clearly and hide obsolete active recommendation */}
+            {pending ? (
+              <div className="teachback-box" role="status">
                 <div className="overline">
-                  {isHi
-                    ? projection.nextAction.overlineHi
-                    : projection.nextAction.overlineEn}
+                  {isHi ? 'पुष्टि की प्रतीक्षा' : 'Awaiting your confirmation'}
                 </div>
-                {projection.nextAction.officeQuestionHi ? (
-                  <>
-                    <h3 lang="hi">“{projection.nextAction.officeQuestionHi}”</h3>
-                    {!isHi && projection.nextAction.officeQuestionEn && (
-                      <div style={{ marginBottom: '0.5rem' }}>
-                        {showEnglishQuestionMeaning ? (
-                          <p style={{ fontSize: '0.9rem', fontWeight: 500 }}>
-                            English meaning: “{projection.nextAction.officeQuestionEn}”
-                          </p>
-                        ) : (
-                          <button
-                            type="button"
-                            className="meaning-toggle-btn"
-                            onClick={() => setShowEnglishQuestionMeaning(true)}
-                          >
-                            Show English meaning
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <h3 lang={isHi ? 'hi' : 'en'}>
-                    {isHi ? projection.nextAction.textHi : projection.nextAction.textEn}
-                  </h3>
-                )}
-                <p>
-                  {isHi
-                    ? projection.nextAction.explanationHi
-                    : projection.nextAction.explanationEn}
+                <p style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+                  {isHi ? pending.summaryHi : pending.summaryEn}
                 </p>
-                <button
-                  type="button"
-                  className="source-link-btn"
-                  onClick={() => void openSourcePassage(primarySourceId)}
-                >
-                  {isHi
-                    ? projection.nextAction.sourceLinkLabelHi
-                    : projection.nextAction.sourceLinkLabelEn}
-                </button>
+              </div>
+            ) : (
+              projection && (
+                <div className="next-step-band surface-signal">
+                  <div className="overline">
+                    {isHi
+                      ? projection.nextAction.overlineHi
+                      : projection.nextAction.overlineEn}
+                  </div>
+                  {projection.nextAction.officeQuestionHi ? (
+                    <>
+                      <h3 lang="hi">“{projection.nextAction.officeQuestionHi}”</h3>
+                      {!isHi && projection.nextAction.officeQuestionEn && (
+                        <div style={{ marginBottom: '0.5rem' }}>
+                          {showEnglishQuestionMeaning ? (
+                            <p style={{ fontSize: '0.9rem', fontWeight: 500 }}>
+                              English meaning: “{projection.nextAction.officeQuestionEn}”
+                            </p>
+                          ) : (
+                            <button
+                              type="button"
+                              className="meaning-toggle-btn"
+                              onClick={() => setShowEnglishQuestionMeaning(true)}
+                            >
+                              Show English meaning
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <h3 lang={isHi ? 'hi' : 'en'}>
+                      {isHi ? projection.nextAction.textHi : projection.nextAction.textEn}
+                    </h3>
+                  )}
+                  <p>
+                    {isHi
+                      ? projection.nextAction.explanationHi
+                      : projection.nextAction.explanationEn}
+                  </p>
+                  {projection.nextAction.sourceIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="source-link-btn"
+                      onClick={() => void openSourcePassage(primarySourceId)}
+                    >
+                      {isHi
+                        ? projection.nextAction.sourceLinkLabelHi
+                        : projection.nextAction.sourceLinkLabelEn}
+                    </button>
+                  )}
+                </div>
+              )
+            )}
+
+            {/* Compact live checklist preview (UX02) */}
+            {!pending && previewChecklistRows.length > 0 && (
+              <div>
+                <div className="overline" style={{ marginBottom: '0.35rem' }}>
+                  {isHi ? 'कागज़ात की स्थिति' : 'Checklist snapshot'}
+                </div>
+                <div className="compact-checklist-preview">
+                  {previewChecklistRows.map((row) => (
+                    <div key={row.id} className="compact-checklist-item">
+                      <span>{isHi ? row.labelHi : row.labelEn}</span>
+                      <span>{isHi ? row.statusLabelHi : row.statusLabelEn}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* C03 Voluntary Spoken Understanding Check (always optional, never grades or blocks!) */}
-            {projection?.teachBack.available && (
+            {/* C03 / UX15 Voluntary Spoken Understanding Check */}
+            {!pending && projection?.teachBack.available && (
               <div className="teachback-box">
                 <div className="overline">
                   {isHi
@@ -780,7 +1114,7 @@ export function WorkspaceView() {
           </>
         )}
 
-        {/* Paper Footer: C07 Listen / Save Audio + View Case File */}
+        {/* Paper Footer: C07 Listen / Save Audio + Portal Handoff + View Case File */}
         <div className="paper-footer">
           {projection && hasFacts && !projection.exportBlocked && (
             <div className="paper-footer-actions">
@@ -799,6 +1133,18 @@ export function WorkspaceView() {
               >
                 {isHi ? 'ऑडियो सेव करें' : 'Save audio'}
               </button>
+              {capabilities.allowPortalGuidance && multiTaskSummary?.portalGuidance && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => void openPortalHandoff()}
+                >
+                  <span>
+                    {isHi ? 'आधिकारिक वेबसाइट गाइड' : 'Official website guide'}
+                  </span>
+                  <ExternalLinkIcon />
+                </button>
+              )}
             </div>
           )}
 
