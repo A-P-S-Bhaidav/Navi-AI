@@ -499,12 +499,52 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const nextChatThread = ctx.session.chatThread
+    ? structuredClone(ctx.session.chatThread)
+    : undefined;
+  if (body.action === 'language' && nextChatThread?.overrideProjection) {
+    nextChatThread.overrideProjection.locale = body.locale;
+  }
+
   const updatedRecord: StoredSessionRecord = {
     ...ctx.session,
     state: nextState,
     multiTask: nextMultiTask,
+    chatThread: nextChatThread,
   };
-  registerPermittedResponse(updatedRecord, effectivePackModule, ctx.config);
+  const proj = registerPermittedResponse(updatedRecord, effectivePackModule, ctx.config);
+
+  const threadAppendingActions = new Set([
+    'confirm',
+    'deny',
+    'undo',
+    'referral',
+    'switch_service',
+    'return_parent_task',
+    'consent_cross_task_reuse',
+  ]);
+  if (
+    updatedRecord.chatThread &&
+    updatedRecord.chatThread.messages.length > 0 &&
+    threadAppendingActions.has(body.action)
+  ) {
+    updatedRecord.chatThread.messages.push({
+      id: `msg_act_${nextState.revision}`,
+      role: 'assistant',
+      revision: nextState.revision,
+      responseId: proj.responseId,
+      decisionKind: 'case_update',
+      textEn: `${proj.headlineEn}${proj.subtextEn ? `\n\n${proj.subtextEn}` : ''}`,
+      textHi: `${proj.headlineHi}${proj.subtextHi ? `\n\n${proj.subtextHi}` : ''}`,
+      conciseSpeechEn: proj.conciseSpokenReplyEn,
+      conciseSpeechHi: proj.conciseSpokenReplyHi,
+      detailSpeechEn: proj.spokenReplyEn,
+      detailSpeechHi: proj.spokenReplyHi,
+      hasChecklist: true,
+      officialPortalUrl: effectivePackModule.metadata.officialPortal?.url ?? null,
+      createdAtMs: Date.now(),
+    });
+  }
 
   try {
     await ctx.store.saveSessionCAS(ctx.sessionHash, body.baseRevision, updatedRecord);

@@ -116,6 +116,16 @@ export function DocumentReviewSheet() {
     }
   };
 
+  const seenDiscrepancyKeys = new Set<string>();
+  const allDiscrepancies = activeDocuments
+    .flatMap((d) => d.discrepancies)
+    .filter((disc) => {
+      const pairKey = [disc.leftMasked, disc.rightMasked].sort().join('|') + '|' + disc.reviewQuestionEn;
+      if (seenDiscrepancyKeys.has(pairKey)) return false;
+      seenDiscrepancyKeys.add(pairKey);
+      return true;
+    });
+
   const handleConfirmCurrent = async () => {
     if (!current) return;
     await correctDocumentField(current.doc.documentId, current.cand.candidateId, {
@@ -128,10 +138,11 @@ export function DocumentReviewSheet() {
       kindDraft,
       dateDraft.trim() || null,
       ownerChoice,
+      current.doc.documentId,
+      current.doc.fileName,
+      allDiscrepancies.length > 0,
     );
   };
-
-  const allDiscrepancies = activeDocuments.flatMap((d) => d.discrepancies);
 
   return (
     <dialog
@@ -190,11 +201,15 @@ export function DocumentReviewSheet() {
           </div>
         </div>
 
-        {/* Truthful processing & 10-minute deletion disclosure before opening picker (Section 3.2 & 8) */}
+        {/* Truthful processing location disclosure BEFORE file selection (NAVI-REPAIR.md Section 9, R18 & R19) */}
         <p style={{ fontSize: '0.875rem', lineHeight: 1.5, color: 'var(--ink-muted)' }}>
-          {isHi
-            ? 'फ़ाइल की जाँच स्थानीय रूप से (PDF टेक्स्ट या ऑफ़लाइन OCR द्वारा) की जाती है। मूल फ़ाइल बाइट्स तुरंत हटा दिए जाते हैं और अस्थायी सत्र 10 मिनट की निष्क्रियता में मिट जाता है। यह प्रामाणिकता का प्रमाण नहीं है।'
-            : 'Files are checked locally using PDF text extraction or offline OCR. Raw file bytes are discarded right after reading, temporary notes expire after 10 minutes idle, and no image is sent to analytics or public URLs.'}
+          {capabilities.allowServerPersonalUploads
+            ? isHi
+              ? 'डिफ़ॉल्ट रूप से फ़ाइलें आपके इसी ब्राउज़र टैब (On-device) में पढ़ी जाती हैं और मूल फ़ाइल बाइट्स सर्वर पर नहीं भेजे जाते। केवल पुष्टि किए गए गैर-संवेदनशील प्रकार और तारीख़ें आपके 10-मिनट के अस्थायी सत्र में जुड़ती हैं।'
+              : 'By default, files are read strictly inside your browser tab (on-device) so zero original file bytes leave your device. Only the document type and non-identifying dates you confirm below are added to your 10-minute session.'
+            : isHi
+              ? 'ऑन-डिवाइस ब्राउज़र जाँच: आपकी फ़ाइल के मूल बाइट्स कभी भी ब्राउज़र से बाहर या सर्वर पर नहीं भेजे जाते (ENABLE_PERSONAL_UPLOADS=false)। केवल नीचे आपके द्वारा पुष्ट प्रकार और तारीख़ सत्र में जुड़ती है।'
+              : 'On-device browser reading only: zero original file bytes leave your browser or reach the server. Only the document type and non-identifying details you confirm below are used in your 10-minute session.'}
         </p>
 
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>

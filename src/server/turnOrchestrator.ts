@@ -247,16 +247,16 @@ export function buildEmptyGeneralWelcomeProjection(
 function extractDocumentTypesMentioned(text: string): string[] {
   const docs = new Set<string>();
   const checks: Array<[string, RegExp]> = [
-    ['pan_card', /\b(pan(?:\s+card)?|पैन(?:\s+कार्ड)?)\b/iu],
-    ['aadhaar_card', /\b(aadhaar|aadhar|आधार)\b/iu],
-    ['passport', /\b(passport|पासपोर्ट)\b/iu],
-    ['school_certificate', /\b(school\s+(?:certificate|paper|leaving|document)|matriculation|10th|class\s*10|marksheet|mark\s+sheet|स्कूल|मैट्रिक|दसवीं|मार्कशीट)\b/iu],
-    ['birth_certificate', /\b(birth\s+certificate|जन्म\s+प्रमाणपत्र)\b/iu],
-    ['electricity_bill', /\b(electricity\s+bill|utility\s+bill|power\s+bill|bijli\s+(?:ka\s+)?bill|बिजली\s+(?:का\s+)?बिल)\b/iu],
-    ['bank_statement', /\b(bank\s+(?:statement|passbook)|बैंक\s+(?:स्टेटमेंट|पासबुक))\b/iu],
-    ['driving_licence', /\b(driving\s+licen[cs]e|ड्राइविंग\s+लाइसेंस)\b/iu],
-    ['voter_id', /\b(voter\s+id|epic|वोटर\s+आईडी)\b/iu],
-    ['rent_agreement', /\b(rent\s+agreement|lease|किरायानामा)\b/iu],
+    ['pan_card', /(?<![\p{L}\p{N}\p{M}])(pan(?:\s+card)?|पैन(?:\s+कार्ड)?)(?![\p{L}\p{N}\p{M}])/iu],
+    ['aadhaar_card', /(?<![\p{L}\p{N}\p{M}])(aadhaar|aadhar|आधार)(?![\p{L}\p{N}\p{M}])/iu],
+    ['passport', /(?<![\p{L}\p{N}\p{M}])(passport|पासपोर्ट)(?![\p{L}\p{N}\p{M}])/iu],
+    ['school_certificate', /(?<![\p{L}\p{N}\p{M}])(school\s+(?:certificate|paper|leaving|document)|matriculation|10th|class\s*10|marksheet|mark\s+sheet|स्कूल|मैट्रिक|दसवीं|मार्कशीट)(?![\p{L}\p{N}\p{M}])/iu],
+    ['birth_certificate', /(?<![\p{L}\p{N}\p{M}])(birth\s+certificate|जन्म\s+प्रमाणपत्र)(?![\p{L}\p{N}\p{M}])/iu],
+    ['electricity_bill', /(?<![\p{L}\p{N}\p{M}])(electricity\s+bill|utility\s+bill|power\s+bill|bijli\s+(?:ka\s+)?bill|बिजली\s+(?:का\s+)?बिल)(?![\p{L}\p{N}\p{M}])/iu],
+    ['bank_statement', /(?<![\p{L}\p{N}\p{M}])(bank\s+(?:statement|passbook)|बैंक\s+(?:स्टेटमेंट|पासबुक))(?![\p{L}\p{N}\p{M}])/iu],
+    ['driving_licence', /(?<![\p{L}\p{N}\p{M}])(driving\s+licen[cs]e|ड्राइविंग\s+लाइसेंस)(?![\p{L}\p{N}\p{M}])/iu],
+    ['voter_id', /(?<![\p{L}\p{N}\p{M}])(voter\s+id|epic|वोटर\s+आईडी)(?![\p{L}\p{N}\p{M}])/iu],
+    ['rent_agreement', /(?<![\p{L}\p{N}\p{M}])(rent\s+agreement|lease|किरायानामा)(?![\p{L}\p{N}\p{M}])/iu],
   ];
   for (const [kind, rx] of checks) {
     if (rx.test(text)) docs.add(kind);
@@ -301,7 +301,7 @@ function detectExplicitApplicationGoal(intentText: string): {
 
   // Explicit interruption/correction to passport reissue ("Wait, I meant a reissue")
   if (
-    /\b(meant\s+a?\s*re-?issue|actually\s+a?\s*re-?issue|passport\s+re-?issue|renew\s+(?:my\s+)?passport|expired\s+passport|पासपोर्ट\s+री-?इश्यू|पासपोर्ट\s+रिन्यू)\b/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(meant\s+a?\s*re-?issue|actually\s+a?\s*re-?issue|passport\s+re-?issue|renew\s+(?:my\s+)?passport|expired\s+passport|पासपोर्ट\s+री-?इश्यू|पासपोर्ट\s+रिन्यू)(?![\p{L}\p{N}\p{M}])/iu.test(
       intentText,
     )
   ) {
@@ -309,18 +309,18 @@ function detectExplicitApplicationGoal(intentText: string): {
   }
 
   // Explicit widow pension goal
-  if (/\b(widow\s+pension|vidhwa\s+pension|women\s+in\s+distress|विधवा\s+पेंशन|दिल्ली\s+विधवा\s+पेंशन)\b/iu.test(intentText)) {
+  if (/(?<![\p{L}\p{N}\p{M}])(widow\s+pension|vidhwa\s+pension|women\s+in\s+distress|विधवा\s+पेंशन|दिल्ली\s+विधवा\s+पेंशन)(?![\p{L}\p{N}\p{M}])/iu.test(intentText)) {
     return { goalId: 'delhi-wcd-widow-new', isReissueCorrection: false };
   }
 
   // Explicit River Library practice goal
-  if (/\b(river\s+library|library\s+membership\s+card|रिवर\s+लाइब्रेरी)\b/iu.test(intentText)) {
+  if (/(?<![\p{L}\p{N}\p{M}])(river\s+library|library\s+membership\s+card|रिवर\s+लाइब्रेरी)(?![\p{L}\p{N}\p{M}])/iu.test(intentText)) {
     return { goalId: 'river-library-membership', isReissueCorrection: false };
   }
 
   // Explicit PAN correction goal ("correct my PAN", "fix PAN spelling", "PAN correction", "update name on PAN")
   if (
-    /\b(?:correct|fix|change|update)\s+(?:my\s+|the\s+)?(?:name\s+on\s+(?:my\s+)?)?pan\b|\bpan\s+(?:data\s+)?(?:correction|update|name\s+change)\b|\bपैन\s+(?:कार्ड\s+)?(?:में\s+)?सुधार\b/iu.test(
+    /\b(?:correct|fix|change|update)\s+(?:my\s+|the\s+)?(?:name\s+on\s+(?:my\s+)?)?pan\b|\bpan\s+(?:data\s+)?(?:correction|update|name\s+change)\b|(?<![\p{L}\p{N}\p{M}])पैन\s+(?:कार्ड\s+)?(?:में\s+)?सुधार(?![\p{L}\p{N}\p{M}])/iu.test(
       intentText,
     )
   ) {
@@ -329,11 +329,11 @@ function detectExplicitApplicationGoal(intentText: string): {
 
   // Explicit Passport goal ("need a passport", "apply for a passport", "want a fresh passport", "for my passport")
   if (
-    /\b(?:need|want|apply(?:ing)?\s+for|get(?:ting)?|for\s+my|make|banwana)\s+(?:a\s+|an\s+|my\s+)?(?:fresh\s+|new\s+|first\s+)?passport\b|\b(?:fresh|first|new)\s+passport\b|\bपासपोर्ट\s+(?:बनवाना|चाहिए|के\s+लिए|आवेदन)\b/iu.test(
+    /\b(?:need|want|apply(?:ing)?\s+for|get(?:ting)?|for\s+my|make|banwana)\s+(?:a\s+|an\s+|my\s+)?(?:fresh\s+|new\s+|first\s+)?passport\b|\b(?:fresh|first|new)\s+passport\b|(?<![\p{L}\p{N}\p{M}])पासपोर्ट\s+(?:बनवाना|चाहिए|के\s+लिए|आवेदन)(?![\p{L}\p{N}\p{M}])/iu.test(
       intentText,
     )
   ) {
-    if (/\b(fresh|first|new|नया|पहला)\b/iu.test(lower)) {
+    if (/(?<![\p{L}\p{N}\p{M}])(fresh|first|new|नया|पहला)(?![\p{L}\p{N}\p{M}])/iu.test(lower)) {
       return { goalId: 'in-passport-adult-fresh', isReissueCorrection: false };
     }
     return { goalId: 'passport_unspecified', isReissueCorrection: false };
@@ -343,7 +343,7 @@ function detectExplicitApplicationGoal(intentText: string): {
 }
 
 export function isImmediateVoiceMuteCommand(intentText: string): boolean {
-  return /\b(shared\s+phone|don'?t\s+read\s+(?:it\s+)?out|do\s+not\s+read\s+aloud|mute\s+voice|quiet\s+mode|stop\s+speaking|turn\s+off\s+voice|आवाज़\s+बंद|बोलो\s+मत|मत\s+पढ़ो)\b/iu.test(
+  return /(?<![\p{L}\p{N}\p{M}])(shared\s+phone|don'?t\s+read\s+(?:it\s+)?out|do\s+not\s+read\s+aloud|mute\s+voice|quiet\s+mode|stop\s+speaking|turn\s+off\s+voice|आवाज़\s+बंद|बोलो\s+मत|मत\s+पढ़ो)(?![\p{L}\p{N}\p{M}])/iu.test(
     intentText,
   );
 }
@@ -367,12 +367,12 @@ export function classifyGeneralModeTurn(params: {
 
   // 2. Resume paused / previous case ("Continue my previous case", "Now continue with my passport", "Back to passport")
   if (
-    /\b(continue\s+(?:with\s+)?(?:my\s+)?(?:previous\s+case|passport|pan|pension|application|earlier\s+case)|back\s+to\s+(?:my\s+)?(?:passport|pan|pension|case)|resume\s+(?:my\s+)?(?:previous\s+|earlier\s+)?(?:case|passport|application)|पुराना\s+केस\s+जारी|पासपोर्ट\s+पर\s+वापस)\b/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(continue\s+(?:with\s+)?(?:my\s+)?(?:previous\s+case|passport|pan|pension|application|earlier\s+case)|back\s+to\s+(?:my\s+)?(?:passport|pan|pension|case)|resume\s+(?:my\s+)?(?:previous\s+|earlier\s+)?(?:case|passport|application)|पुराना\s+केस\s+जारी|पासपोर्ट\s+पर\s+वापस)(?![\p{L}\p{N}\p{M}])/iu.test(
       text,
     )
   ) {
-    const wantsPassport = /\b(passport|पासपोर्ट)\b/iu.test(text);
-    const wantsPan = /\b(pan|पैन)\b/iu.test(text);
+    const wantsPassport = /(?<![\p{L}\p{N}\p{M}])(passport|पासपोर्ट)(?![\p{L}\p{N}\p{M}])/iu.test(text);
+    const wantsPan = /(?<![\p{L}\p{N}\p{M}])(pan|पैन)(?![\p{L}\p{N}\p{M}])/iu.test(text);
     return {
       kind: 'control',
       controlAction: 'resume_previous_case',
@@ -382,7 +382,7 @@ export function classifyGeneralModeTurn(params: {
 
   // 3. Portal / filing request ("Can you file this?", "Submit it for me", "Open official portal")
   if (
-    /\b(can\s+you\s+(?:file|submit)\s+(?:this|it)|submit\s+(?:it|this)\s+for\s+me|file\s+(?:this|my)\s+application|fill\s+the\s+portal|आवेदन\s+जमा\s+कर\s+देंगे|फॉर्म\s+सबमिट\s+करें)\b/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(can\s+you\s+(?:file|submit)\s+(?:this|it)|submit\s+(?:it|this)\s+for\s+me|file\s+(?:this|my)\s+application|fill\s+the\s+portal|आवेदन\s+जमा\s+कर\s+देंगे|फॉर्म\s+सबमिट\s+करें)(?![\p{L}\p{N}\p{M}])/iu.test(
       text,
     )
   ) {
@@ -391,7 +391,7 @@ export function classifyGeneralModeTurn(params: {
 
   // 4. Jurisdiction invalidation ("This is not for Delhi. It is Jaipur.")
   if (
-    /\bnot\s+for\s+delhi\b.*\b([a-z]{3,})\b|\bयह\s+दिल्ली\s+के\s+लिए\s+नहीं\b/iu.test(text) &&
+    (/\bnot\s+for\s+delhi\b.*\b([a-z]{3,})\b/i.test(text) || /(?<![\p{L}\p{N}\p{M}])यह\s+दिल्ली\s+के\s+लिए\s+नहीं(?![\p{L}\p{N}\p{M}])/u.test(text)) &&
     (thread.activeGoal?.id === 'delhi-wcd-widow-new' || /\bjaipur|rajasthan|pune|maharashtra|karnataka\b/i.test(text))
   ) {
     return {
@@ -403,10 +403,10 @@ export function classifyGeneralModeTurn(params: {
 
   // 4.5. Father's / parent's utility bill address proof question without active goal
   if (
-    /\b(father['’]?s?|mother['’]?s?|parent['’]?s?|papa\s+ke\s+naam|mummy\s+ke\s+naam|पिता\s+के\s+नाम|पापा\s+के\s+नाम|माता\s+के\s+नाम)\b/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(father['’]?s?|mother['’]?s?|parent['’]?s?|papa\s+ke\s+naam|mummy\s+ke\s+naam|पिता\s+के\s+नाम|पापा\s+के\s+नाम|माता\s+के\s+नाम)(?![\p{L}\p{N}\p{M}])/iu.test(
       text,
     ) &&
-    /\b(bill|bijli|electricity|address\s+proof|पता|निवास|बिल)\b/iu.test(text) &&
+    /(?<![\p{L}\p{N}\p{M}])(bill|bijli|electricity|address\s+proof|पता|निवास|बिल)(?![\p{L}\p{N}\p{M}])/iu.test(text) &&
     !detectExplicitApplicationGoal(text).goalId &&
     (!thread.activeGoal || thread.activeGoal.type !== 'pack')
   ) {
@@ -488,14 +488,14 @@ export function classifyGeneralModeTurn(params: {
     }
 
     if (pc.topic === 'passport_variant') {
-      if (/\b(first|fresh|new|नया|पहला|पहली\s+बार)\b/iu.test(text) && !/\b(re-?issue|renew)\b/i.test(text)) {
+      if (/(?<![\p{L}\p{N}\p{M}])(first|fresh|new|नया|पहला|पहली\s+बार)(?![\p{L}\p{N}\p{M}])/iu.test(text) && !/\b(re-?issue|renew)\b/i.test(text)) {
         return {
           kind: 'case_update',
           targetServiceId: 'in-passport-adult-fresh',
           reportedDiscrepancyDocs: pc.mentionedDocs,
         };
       }
-      if (/\b(re-?issue|renew|expired|lost|damaged|री-?इश्यू|रिन्यू|पुराना)\b/iu.test(text)) {
+      if (/(?<![\p{L}\p{N}\p{M}])(re-?issue|renew|expired|lost|damaged|री-?इश्यू|रिन्यू|पुराना)(?![\p{L}\p{N}\p{M}])/iu.test(text)) {
         return {
           kind: 'paperwork_research',
           procedureKey: 'passport_reissue_india',
@@ -540,7 +540,7 @@ export function classifyGeneralModeTurn(params: {
 
   // 9. Name mismatch description without documents named yet ("My name is different on two papers", "मेरा नाम अलग है")
   const isNameMismatchStatement =
-    /\b(name\s+is\s+(?:slightly\s+|completely\s+)?(?:different|not\s+the\s+same|spelled\s+wrong|misspelled|wrong|missing)|spellings?\s+differ|नाम\s+अलग(?:-अलग)?\s+है|नाम\s+गलत\s+(?:छपा|लिखा)|naam\s+alag\s+hai)\b/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(name\s+is\s+(?:slightly\s+|completely\s+)?(?:different|not\s+the\s+same|spelled\s+wrong|misspelled|wrong|missing)|spellings?\s+differ|नाम\s+अलग(?:-अलग)?\s+है|नाम\s+गलत\s+(?:छपा|लिखा)|naam\s+alag\s+hai)(?![\p{L}\p{N}\p{M}])/iu.test(
       text,
     );
   const mentionedDocs = extractDocumentTypesMentioned(text);
@@ -562,10 +562,10 @@ export function classifyGeneralModeTurn(params: {
 
   // 10. Father's / parent's utility bill address proof question without active goal ("Mere papa ke naam par bijli ka bill hai. Kya mera address proof banega?")
   if (
-    /\b(father'?s?|mother'?s?|parent'?s?|papa\s+ke\s+naam|mummy\s+ke\s+naam|पिता\s+के\s+नाम|पापा\s+के\s+नाम|माता\s+के\s+नाम)\b/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(father['’]?s?|mother['’]?s?|parent['’]?s?|papa\s+ke\s+naam|mummy\s+ke\s+naam|पिता\s+के\s+नाम|पापा\s+के\s+नाम|माता\s+के\s+नाम)(?![\p{L}\p{N}\p{M}])/iu.test(
       text,
     ) &&
-    /\b(bill|bijli|electricity|address\s+proof|पता|निवास|बिल)\b/iu.test(text) &&
+    /(?<![\p{L}\p{N}\p{M}])(bill|bijli|electricity|address\s+proof|पता|निवास|बिल)(?![\p{L}\p{N}\p{M}])/iu.test(text) &&
     !explicitGoal.goalId &&
     (!thread.activeGoal || thread.activeGoal.type !== 'pack')
   ) {
@@ -584,7 +584,7 @@ export function classifyGeneralModeTurn(params: {
   if (
     !explicitGoal.goalId &&
     !thread.activeGoal &&
-    /\bcan\s+i\s+(?:get|apply\s+for|obtain)\s+it\b|\bक्या\s+मुझे\s+यह\s+मिल\s+सकता\s+है\b/iu.test(text)
+    (/\bcan\s+i\s+(?:get|apply\s+for|obtain)\s+it\b/i.test(text) || /(?<![\p{L}\p{N}\p{M}])क्या\s+मुझे\s+यह\s+मिल\s+सकता\s+है(?![\p{L}\p{N}\p{M}])/u.test(text))
   ) {
     return {
       kind: 'clarify',
@@ -626,7 +626,7 @@ export function classifyGeneralModeTurn(params: {
   }
 
   // 13. Hypothetical document question ("Would one help if I did?", "If I had a bank statement...")
-  if (/\b(would\s+(?:one|it|that)\s+help\s+if\s+i\s+did|if\s+i\s+had\s+a|मान\s+लीजिए\s+अगर\s+मेरे\s+पास)\b/iu.test(text)) {
+  if (/(?<![\p{L}\p{N}\p{M}])(would\s+(?:one|it|that)\s+help\s+if\s+i\s+did|if\s+i\s+had\s+a|मान\s+लीजिए\s+अगर\s+मेरे\s+पास)(?![\p{L}\p{N}\p{M}])/iu.test(text)) {
     if (thread.activeGoal?.type === 'pack') {
       return {
         kind: 'case_update',
@@ -639,7 +639,7 @@ export function classifyGeneralModeTurn(params: {
 
   // 14. Unfamiliar public paperwork / regional scheme / official process research!
   const looksLikePaperworkResearch =
-    /\b(renew|licence|license|register\s+a?\s*birth|birth\s+registration|transcript|rti|right\s+to\s+information|british\s+passport|uk\s+passport|gov\.uk|employer['’]?s?\s+travel|reimbursement|certificate|municipal|replacement\s+library\s+card|library\s+card|fee|cost\s+today|पंजीकरण|लाइसेंस|ट्रांसक्रिप्ट|आरटीआई)\b/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(renew|licence|license|register\s+a?\s*birth|birth\s+registration|transcript|rti|right\s+to\s+information|british\s+passport|uk\s+passport|gov\.uk|employer['’]?s?\s+travel|reimbursement|certificate|municipal|replacement\s+library\s+card|library\s+card|fee|cost\s+today|पंजीकरण|लाइसेंस|ट्रांसक्रिप्ट|आरटीआई)(?![\p{L}\p{N}\p{M}])/iu.test(
       text,
     );
 
@@ -675,7 +675,7 @@ export function classifyGeneralModeTurn(params: {
   }
 
   // 16. Standalone negative document statement with no active pack ("I don't have a bank statement.")
-  if (/\b(i\s+don'?t\s+have|i\s+do\s+not\s+have|मेरे\s+पास\s+.*\s+नहीं\s+है)\b/iu.test(text) && mentionedDocs.length > 0) {
+  if (/(?<![\p{L}\p{N}\p{M}])(i\s+don'?t\s+have|i\s+do\s+not\s+have|मेरे\s+पास\s+.*\s+नहीं\s+है)(?![\p{L}\p{N}\p{M}])/iu.test(text) && mentionedDocs.length > 0) {
     return {
       kind: 'clarify',
       topic: 'missing_referent_for_document',

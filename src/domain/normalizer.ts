@@ -968,9 +968,9 @@ export function extractFromUtteranceDeterministic(
         continue;
       }
 
-      // Explicit total absence of ALL residence papers ("koi bhi rehne ka kaagaz nahi hai", "bilkul nahi hain", "no residence paper" — S26, S07)
+      // Explicit total absence of ALL residence papers ("koi bhi rehne ka kaagaz nahi hai", "bilkul nahi hain", "no residence paper", "do not have any residence documents" — S26, S07)
       if (
-        /\b(koi\s+(bhi\s+)?(rehne\s+ka\s+)?(kaagaz|paper|proof|document)\s+nahi|bilkul\s+nahi\s+hain?|no\s+residence\s+(papers?|documents?|proof)|no\s+papers?\s+at\s+all)\b|कोई\s+(भी\s+)?(रहने\s+का\s+)?कागज़\s+नहीं|बिल्कुल\s+नहीं/i.test(
+        /\b(koi\s+(bhi\s+)?(rehne\s+ka\s+)?(kaagaz|paper|proof|document)\s+nahi|bilkul\s+nahi\s+hain?|no\s+residence\s+(papers?|documents?|proof)|(?:do\s+not|don'?t)\s+have\s+any\s+residence\s+(papers?|documents?|proof)|no\s+papers?\s+at\s+all)\b|कोई\s+(भी\s+)?(रहने\s+का\s+)?कागज़\s+नहीं|बिल्कुल\s+नहीं/i.test(
           cl,
         )
       ) {

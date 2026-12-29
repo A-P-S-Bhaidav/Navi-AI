@@ -734,4 +734,40 @@ describe('NAVI-REPAIR Sections 7 & 8 (R14, R15, R16, R20, R23) — General Orche
     expect(ukDlAns.passages.length).toBeGreaterThan(0);
     expect(ukDlAns.passages[0]?.canonicalUrl).toBe('https://www.gov.uk/renew-driving-licence');
   }, 20000);
+
+  it('R02 & R10 Devanagari Unicode word-boundary routing: preserves Hindi mismatch wording, clarifies two documents, routes Hindi passport goal, and obeys Hindi mute command', async () => {
+    const sess = await startSession('hi');
+
+    const t1 = await sendTextTurn({
+      cookie: sess.cookie,
+      csrf: sess.csrf,
+      baseRevision: sess.data.revision,
+      requestId: 'hi_mismatch_1',
+      text: 'मेरे दो कागज़ों में नाम अलग-अलग है।',
+    });
+    expect(t1.visibleUserText).toBe('मेरे दो कागज़ों में नाम अलग-अलग है।');
+    expect(t1.decisionKind).toBe('clarify');
+    expect(t1.projection.subtextHi).toContain('किन दो दस्तावेज़ों');
+
+    const t2 = await sendTextTurn({
+      cookie: sess.cookie,
+      csrf: sess.csrf,
+      baseRevision: t1.revision,
+      requestId: 'hi_passport_2',
+      text: 'आधार और दसवीं की मार्कशीट। मुझे नया पासपोर्ट बनवाना है।',
+    });
+    expect(t2.decisionKind).toBe('case_update');
+    expect(t2.projection.packId).toBe('in-passport-adult-fresh');
+
+    const t3 = await sendTextTurn({
+      cookie: sess.cookie,
+      csrf: sess.csrf,
+      baseRevision: t2.revision,
+      requestId: 'hi_mute_3',
+      text: 'आवाज़ बंद करो',
+    });
+    expect(t3.decisionKind).toBe('control');
+    expect(t3.voiceMutedByCommand).toBe(true);
+    expect(t3.spokenText).toBe('');
+  });
 });

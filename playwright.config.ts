@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Ensure Playwright's webServer readiness probe bypasses any shell HTTP proxy for loopback
+process.env.NO_PROXY = '127.0.0.1,localhost';
+process.env.no_proxy = '127.0.0.1,localhost';
+
 const PORT = Number(process.env.PLAYWRIGHT_PORT || 3100);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 

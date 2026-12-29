@@ -5,6 +5,7 @@ import { useNaviSession } from './NaviContext';
 import { CloseIcon } from './Icons';
 import { DocumentReviewSheet } from './DocumentReviewSheet';
 import { PortalHandoffSheet } from './PortalHandoffSheet';
+import { CaseDrawerSheet } from './CaseDrawerSheet';
 
 function useSyncedModalDialog(open: boolean, onDismiss: () => void) {
   const ref = useRef<HTMLDialogElement | null>(null);
@@ -511,6 +512,7 @@ export function GlobalDialogs() {
           </>
         )}
       </dialog>
+      <CaseDrawerSheet />
       <DocumentReviewSheet />
       <PortalHandoffSheet />
     </>

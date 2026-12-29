@@ -150,7 +150,7 @@ const PUBLIC_DISCOVERY_SEEDS: ReadonlyArray<{
   },
   {
     procedureKey: 'rti_online_application',
-    match: /\b(rti|right\s+to\s+information|आरटीआई|सूचना\s+का\s+अधिकार)\b/iu,
+    match: /(?<![\p{L}\p{N}\p{M}])(rti|right\s+to\s+information|आरटीआई|सूचना\s+का\s+अधिकार)(?![\p{L}\p{N}\p{M}])/iu,
     authorityId: 'goi-dopt-rti',
     urls: ['https://rtionline.gov.in/guidelines.php?request'],
   },
@@ -165,19 +165,19 @@ const PUBLIC_DISCOVERY_SEEDS: ReadonlyArray<{
   },
   {
     procedureKey: 'passport_reissue_india',
-    match: /\b(passport.*(?:reissue|re-issue|renew|expired|lost|damaged)|(?:reissue|re-issue|renew).*passport|पासपोर्ट.*(?:री-इश्यू|रिन्यू|नवीनीकरण))\b/iu,
+    match: /(?<![\p{L}\p{N}\p{M}])(passport.*(?:reissue|re-issue|renew|expired|lost|damaged)|(?:reissue|re-issue|renew).*passport|पासपोर्ट.*(?:री-इश्यू|रिन्यू|नवीनीकरण))(?![\p{L}\p{N}\p{M}])/iu,
     authorityId: 'goi-mea-passport',
     urls: ['https://www.passportindia.gov.in/AppOnlineProject/pdf/ApplicationformInstructionBooklet-V3.0.pdf'],
   },
   {
     procedureKey: 'birth_registration_india',
-    match: /\b(register\s+a?\s*birth|birth\s+registration|birth\s+certificate\s+registration|जन्म\s+पंजीकरण|जन्म\s+प्रमाणपत्र\s+पंजीकरण)\b/iu,
+    match: /(?<![\p{L}\p{N}\p{M}])(register\s+a?\s*birth|birth\s+registration|birth\s+certificate\s+registration|जन्म\s+पंजीकरण|जन्म\s+प्रमाणपत्र\s+पंजीकरण)(?![\p{L}\p{N}\p{M}])/iu,
     authorityId: 'goi-crs-birth-death',
     urls: ['https://dc.crsorgi.gov.in/crs/'],
   },
   {
     procedureKey: 'driving_licence_renewal',
-    match: /\b(driving\s+licen[cs]e|dl\s+renewal|renew.*licen[cs]e|ड्राइविंग\s+लाइसेंस)\b/iu,
+    match: /(?<![\p{L}\p{N}\p{M}])(driving\s+licen[cs]e|dl\s+renewal|renew.*licen[cs]e|ड्राइविंग\s+लाइसेंस)(?![\p{L}\p{N}\p{M}])/iu,
     authorityId: 'goi-morth-parivahan',
     urls: ['https://parivahan.gov.in/parivahan//en/content/driving-licence-0'],
   },
@@ -212,17 +212,17 @@ export function buildPublicResearchPlan(
   const clean = screened.intentText;
   const lower = clean.toLowerCase();
 
-  const questionType: PublicRetrievalPlan['questionType'] = /\b(fee|fees|cost|charge|price|शुल्क|फीस|खर्च)\b/iu.test(
+  const questionType: PublicRetrievalPlan['questionType'] = /(?<![\p{L}\p{N}\p{M}])(fee|fees|cost|charge|price|शुल्क|फीस|खर्च)(?![\p{L}\p{N}\p{M}])/iu.test(
     clean,
   )
     ? 'fee'
-    : /\b(deadline|last\s+date|due\s+date|within\s+how\s+many\s+days|समय-सीमा|अंतिम\s+तिथि)\b/iu.test(
+    : /(?<![\p{L}\p{N}\p{M}])(deadline|last\s+date|due\s+date|within\s+how\s+many\s+days|समय-सीमा|अंतिम\s+तिथि)(?![\p{L}\p{N}\p{M}])/iu.test(
           clean,
         )
       ? 'deadline'
-      : /\b(eligible|eligibility|qualify|पात्रता)\b/iu.test(clean)
+      : /(?<![\p{L}\p{N}\p{M}])(eligible|eligibility|qualify|पात्रता)(?![\p{L}\p{N}\p{M}])/iu.test(clean)
         ? 'eligibility'
-        : /\b(how\s+to|process|procedure|apply|register|कैसे|प्रक्रिया)\b/iu.test(clean)
+        : /(?<![\p{L}\p{N}\p{M}])(how\s+to|process|procedure|apply|register|कैसे|प्रक्रिया)(?![\p{L}\p{N}\p{M}])/iu.test(clean)
           ? 'process'
           : 'documents';
 
@@ -293,15 +293,15 @@ export function buildPublicResearchPlan(
 
   // 3. Birth registration missing city/municipality or delay (Section 7 line 189 & Acceptance Step 6)
   if (
-    /\b(register\s+a?\s*birth|birth\s+registration|जन्म\s+पंजीकरण)\b/iu.test(clean) ||
-    (context?.knownJurisdiction && /\b(late|delayed|years?\s+late|days?\s+old|साल\s+देरी)\b/iu.test(clean))
+    /(?<![\p{L}\p{N}\p{M}])(register\s+a?\s*birth|birth\s+registration|जन्म\s+पंजीकरण)(?![\p{L}\p{N}\p{M}])/iu.test(clean) ||
+    (context?.knownJurisdiction && /(?<![\p{L}\p{N}\p{M}])(late|delayed|years?\s+late|days?\s+old|साल\s+देरी)(?![\p{L}\p{N}\p{M}])/iu.test(clean))
   ) {
     const hasDelayInfo =
       Boolean(context?.knownDelay) ||
-      /\b(\d+\s*(?:days?|months?|years?)|two\s+years|one\s+year|within\s+21\s+days|newborn|just\s+born|late|delayed|देरी)\b/iu.test(
+      /(?<![\p{L}\p{N}\p{M}])(\d+\s*(?:days?|months?|years?)|two\s+years|one\s+year|within\s+21\s+days|newborn|just\s+born|late|delayed|देरी)(?![\p{L}\p{N}\p{M}])/iu.test(
         clean,
       );
-    const isDelayedOver1Yr = /\b(two\s+years|[2-9]\s+years|\d+\s+years\s+late|over\s+a\s+year|एक\s+साल\s+से\s+अधिक|दो\s+साल)\b/iu.test(
+    const isDelayedOver1Yr = /(?<![\p{L}\p{N}\p{M}])(two\s+years|[2-9]\s+years|\d+\s+years\s+late|over\s+a\s+year|एक\s+साल\s+से\s+अधिक|दो\s+साल)(?![\p{L}\p{N}\p{M}])/iu.test(
       `${context?.knownDelay ?? ''} ${clean}`,
     );
 

@@ -1,43 +1,49 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import Link from 'next/link';
-import { useNaviSession } from './NaviContext';
+import { useNaviSession, type VoiceReplyPreference } from './NaviContext';
 
 export function Header() {
   const {
+    initialized,
     locale,
     hasActiveSession,
     projection,
+    chatMessages,
     deploymentPolicy,
     capabilities,
-    isSimulatedProvider,
-    isDemoPack,
+    voicePreference,
+    setVoicePreference,
     switchLanguage,
     setPrivacyModalOpen,
     setClearModalOpen,
+    setCaseDrawerOpen,
     openDocumentReviewSheet,
     openPortalHandoff,
   } = useNaviSession();
 
   const moreDetailsRef = useRef<HTMLDetailsElement | null>(null);
+  const voiceSelectId = useId();
   const isHi = locale === 'hi';
-  const showSimIndicator = isDemoPack || isSimulatedProvider || deploymentPolicy === 'simulation';
 
-  const demoTagText =
-    deploymentPolicy === 'simulation'
+  // Neutral pending state before /api/v1/session resolves; zero guessed "Simulated speech" clutter in general mode (Section 2 & 6)
+  const modePillText = !initialized
+    ? null
+    : deploymentPolicy === 'competition'
       ? isHi
-        ? 'अभ्यास सिमुलेशन · सिम्युलेटेड स्पीच'
-        : 'Practice simulation · Simulated speech'
-      : showSimIndicator
-        ? isSimulatedProvider
-          ? isHi
-            ? 'सार्वजनिक उदाहरण · सिम्युलेटेड स्पीच'
-            : 'Public example · Simulated speech'
-          : isHi
-            ? 'सार्वजनिक उदाहरण'
-            : 'Public example'
+        ? 'EY प्रतियोगिता'
+        : 'EY Competition'
+      : deploymentPolicy === 'simulation'
+        ? isHi
+          ? 'अभ्यास सैंडबॉक्स'
+          : 'Practice sandbox'
         : null;
+
+  const hasChecklistAvailable =
+    hasActiveSession && Boolean(projection && projection.checklist.length > 0);
+  const hasConversationToClear =
+    hasActiveSession || chatMessages.length > 0 || Boolean(projection?.hasFacts);
 
   const closeMoreMenu = () => {
     if (moreDetailsRef.current) {
@@ -62,22 +68,16 @@ export function Header() {
           <Link href="/" className="brand-wordmark">
             Navi AI
           </Link>
-          {demoTagText && <span className="demo-tag">{demoTagText}</span>}
+          {modePillText && <span className="mode-pill">{modePillText}</span>}
         </div>
 
         <nav
           aria-label={isHi ? 'मुख्य नियंत्रण' : 'Session controls'}
           className="header-actions"
         >
-          {hasActiveSession && projection?.hasFacts && (
-            <Link href="/case" className="header-btn desktop-only-action" style={{ textDecoration: 'none' }}>
-              {isHi ? 'केस फ़ाइल' : 'Case file'}
-            </Link>
-          )}
-
           <button
             type="button"
-            className="header-btn"
+            className="header-btn lang-btn"
             aria-label={
               isHi
                 ? 'भाषा बदलें: अभी हिन्दी सक्रिय है, English चुनें'
@@ -86,95 +86,111 @@ export function Header() {
             onClick={() => void switchLanguage(isHi ? 'en' : 'hi')}
           >
             <span lang="hi" className={isHi ? 'lang-active' : undefined}>
-              हिन्दी
+              हिं
             </span>
             <span className="lang-sep" aria-hidden="true">
               /
             </span>
             <span lang="en" className={!isHi ? 'lang-active' : undefined}>
-              English
+              EN
             </span>
           </button>
 
-          <button
-            type="button"
-            className="header-btn desktop-only-action"
-            onClick={() => setPrivacyModalOpen(true)}
-          >
-            {isHi ? 'गोपनीयता' : 'Privacy'}
-          </button>
+          <div className="voice-pref-control">
+            <label htmlFor={voiceSelectId} className="voice-pref-label">
+              {isHi ? 'आवाज़ उत्तर' : 'Voice replies'}
+            </label>
+            <select
+              id={voiceSelectId}
+              aria-label="Voice replies"
+              className={`voice-pref-select ${voicePreference === 'on' ? 'voice-pref-select-on' : ''}`}
+              value={voicePreference}
+              onChange={(e) => setVoicePreference(e.target.value as VoiceReplyPreference)}
+            >
+              <option value="auto">{isHi ? 'ऑटो' : 'Auto'}</option>
+              <option value="on">{isHi ? 'चालू' : 'On'}</option>
+              <option value="off">{isHi ? 'बंद' : 'Off'}</option>
+            </select>
+          </div>
 
-          <button
-            type="button"
-            className="header-btn desktop-only-action"
-            onClick={() => setClearModalOpen(true)}
-          >
-            {isHi ? 'फिर से शुरू करें' : 'Start over'}
-          </button>
-
-          <details ref={moreDetailsRef} className="mobile-more-details">
-            <summary className="header-btn">
+          <details ref={moreDetailsRef} className="overflow-menu-details">
+            <summary
+              className="header-btn"
+              aria-label={isHi ? 'अधिक विकल्प' : 'More options'}
+            >
               {isHi ? 'अधिक' : 'More'}
             </summary>
-            <div className="mobile-more-menu">
-              {hasActiveSession && projection?.hasFacts && (
-                <Link
-                  href="/case"
+            <div className="mobile-more-menu" role="menu">
+              {hasChecklistAvailable && (
+                <button
+                  type="button"
+                  role="menuitem"
                   className="mobile-more-item"
-                  style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}
-                  onClick={closeMoreMenu}
+                  onClick={() => {
+                    closeMoreMenu();
+                    setCaseDrawerOpen(true);
+                  }}
                 >
-                  {isHi ? 'केस फ़ाइल खोलें' : 'View case file'}
-                </Link>
+                  {isHi ? 'चेकलिस्ट देखें' : 'View checklist'}
+                </button>
               )}
 
               {capabilities.allowLocalDocumentReview && (
                 <button
                   type="button"
+                  role="menuitem"
                   className="mobile-more-item"
                   onClick={() => {
                     closeMoreMenu();
                     void openDocumentReviewSheet();
                   }}
                 >
-                  {isHi ? 'दस्तावेज़ जोड़ें / जांचें' : 'Add or review document'}
+                  {isHi ? 'दस्तावेज़ जांचें' : 'Review files'}
                 </button>
               )}
 
-              {hasActiveSession && capabilities.allowPortalGuidance && (
-                <button
-                  type="button"
-                  className="mobile-more-item"
-                  onClick={() => {
-                    closeMoreMenu();
-                    void openPortalHandoff();
-                  }}
-                >
-                  {isHi ? 'आधिकारिक वेबसाइट गाइड' : 'Official website guide'}
-                </button>
-              )}
+              {hasActiveSession &&
+                capabilities.allowPortalGuidance &&
+                projection &&
+                projection.packId !== 'general-assistant' && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mobile-more-item"
+                    onClick={() => {
+                      closeMoreMenu();
+                      void openPortalHandoff();
+                    }}
+                  >
+                    {isHi ? 'आधिकारिक पोर्टल गाइड' : 'Official portal guide'}
+                  </button>
+                )}
 
               <button
                 type="button"
+                role="menuitem"
                 className="mobile-more-item"
                 onClick={() => {
                   closeMoreMenu();
                   setPrivacyModalOpen(true);
                 }}
               >
-                {isHi ? 'गोपनीयता और कम डेटा' : 'Privacy & data settings'}
+                {isHi ? 'गोपनीयता और कम डेटा' : 'Privacy & low-data'}
               </button>
 
-              <button
-                type="button"
-                className="mobile-more-item"
-                onClick={() => {
-                  closeMoreMenu();
-                  setClearModalOpen(true);
-                }}
-              >
-                {isHi ? 'फिर से शुरू करें' : 'Start over'}
-              </button>
+              {hasConversationToClear && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="mobile-more-item"
+                  onClick={() => {
+                    closeMoreMenu();
+                    setClearModalOpen(true);
+                  }}
+                >
+                  {isHi ? 'बातचीत मिटाएँ' : 'Clear conversation'}
+                </button>
+              )}
             </div>
           </details>
         </nav>
