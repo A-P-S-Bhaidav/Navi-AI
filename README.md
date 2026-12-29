@@ -1,16 +1,16 @@
-# Navi AI — Bilingual Voice & Paperwork Preparation Assistant
+# Navi AI — Bilingual Voice, General Conversation & Paperwork Assistant
 
 **EY Techathon 7.0 · AI for every citizen**
 
-Navi AI helps citizens prepare paperwork and public-service applications in **Hindi, Hinglish, and English** by voice or typing. It keeps three things strictly separate: **the person's circumstances**, **the documents they already hold**, and **what official primary rules actually say**. When someone interrupts mid-reply, corrects a number, checks a local PDF/scan, or explores a prerequisite like fixing a PAN name before a Passport application, Navi AI preserves unaffected facts, withdraws obsolete instructions across every surface, and produces a cited checklist, an exact question for the office, or a truthful official-website handoff.
+Navi AI is a bilingual (**Hindi, Hinglish, and English**) voice-and-text assistant that answers everyday questions directly, researches official public-service procedures on demand, checks documents locally in the browser by default, and prepares verified application checklists, office referral questions, and honest official-portal handoffs. It keeps three things strictly separate: **the person's circumstances**, **the documents they already hold**, and **what official primary rules actually say**.
 
-Navi AI is a **preparation assistant**. It never decides eligibility, certifies authenticity, promises benefits, silently mixes unrelated services, or submits an official government form.
+Navi AI never fabricates eligibility approvals, silently mixes unrelated services, uploads private files without consent, or claims to have submitted a real government application without a verified authority connector.
 
 ---
 
 ## 1. Quick Start (Mac / Linux — Zero-Spend Local Mode)
 
-Requires **Node.js >= 20.10 LTS** and **npm**. Zero paid API credits or Docker containers are required for the local single-process mode (`₹0.00` vendor spend):
+Requires **Node.js >= 20.10 LTS** and **npm**. Zero paid API credits or Docker containers are required for local single-process development (`₹0.00` vendor spend):
 
 ```bash
 npm ci
@@ -20,10 +20,10 @@ npm run dev:demo
 
 Open **`http://127.0.0.1:3000`**.
 
-- **General Multi-Service Arrival (`UX01`):** Ask freely about **Indian Passport** (`in-passport-adult-fresh`), **PAN Correction** (`in-pan-individual-correction`), **Delhi Widow Pension** (`delhi-wcd-widow-new`), or cited official queries without pre-selecting a department.
-- **Local Document Review (`UX04`):** Click **Add a document** (`दस्तावेज़ जोड़ें`) to inspect digital PDFs (`unpdf`) or scanned images (offline `tesseract.js` `eng` + `hin`) locally with conservative name-discrepancy detection (`D07`) and 10-minute session deletion.
-- **Sample Voice Journey:** Open **Try a sample conversation (simulated speech)** to run the 13-step Hindi/Hinglish live-interruption, misconception-repair, and dual-source conflict (`F1` vs `W1`) demonstration.
-- **Fictional Practice Portal & Chromium MV3 Extension (`UX07` / Section 9):** Run `npm run portal:practice` (`http://127.0.0.1:3200`) and load `extension/` unpacked in Chromium (`npm run ext:package`) to demonstrate scoped side-panel form filling and a visibly fictional practice receipt.
+- **Unified Single-Thread Conversation (`R01`, `R14`):** Ask everyday questions (math, unit conversions, explanations, translations) or paperwork questions (**Indian Passport**, **PAN Correction**, **Delhi Widow Pension**, or unregistered official procedures) in one clean chronological thread without pre-selecting a service or facing a permanent split screen.
+- **Canonical 16 kHz PCM Voice Capture & `Voice replies: Auto | On | Off` (`R04–R13`):** Browser `MediaRecorder` captures are normalized client-side via `OfflineAudioContext` into canonical 16 kHz mono 16-bit PCM WAV (`44`-byte RIFF header, Web Audio PCM fallback when needed) and validated from decoded PCM frames. Output voice preference (`Auto`, `On`, `Off`) is independent of input method — enabling `On` speaks concise replies even when typing, and `"Tap to hear"` recovers cleanly from browser autoplay restrictions with `0` duplicate TTS calls.
+- **Browser-Local Document Reading (`R18`, `R19`):** When `ENABLE_PERSONAL_UPLOADS=false` (the default), PDFs and images selected in **Review files** are read **100% inside the browser** (`0` original file bytes uploaded over the network), checking conservative name/date discrepancies locally.
+- **On-Demand Case Checklist Drawer & Typed Portal Tools (`R20`, `R21`):** Open **View checklist** (`सूची देखें`) only when needed to inspect deduplicated mandatory/conditional items, print `/case`, or prepare an honest **Passport** draft + official handoff (`0` portal writes) or an isolated **River Library** sandbox submission (`DEPLOYMENT_POLICY=simulation`, `npm run portal:practice`).
 
 For complete Docker Compose (`Redis` + `PostgreSQL/pgvector` + worker), EY competition mode (`PACK_MODE=approved`), Sarvam ₹1,000 budget unlock, Vercel setup, and rollback instructions, see **[`DEPLOYMENT.md`](./DEPLOYMENT.md)** and **[`COST-REPORT.md`](./COST-REPORT.md)**.
 

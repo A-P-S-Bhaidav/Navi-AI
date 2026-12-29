@@ -59,6 +59,23 @@ Source script: [`scripts/cost-replay.ts`](./scripts/cost-replay.ts) · Machine o
 - With 1 warm allowlisted static prompt hit + 3 standard replays + 1 slow (`0.85×`) replay: **`834` chars / `₹2.158`** (`0` additional synthesis calls for all 4 replays).
 - For typed-only or muted sessions (`5_freeform_passport_typed_silent`): **`0` STT and `0` TTS calls (`₹0.000`)**.
 
+### 2.3 Session Formula & Low / Typical / High Session Estimate Table (Revision 3 · Section 10)
+
+Per-session Sarvam estimate formula (subject to actual per-request provider rounding and verified current pricing at `https://www.sarvam.ai/api-pricing`):
+
+$$\text{Session Spend} = \sum \left(\text{billed STT seconds} \times \frac{\text{price per minute}}{60}\right) + \sum \left(\text{billed TTS units} \times \frac{\text{price per 1,000}}{1,000}\right) + \text{paid page operations}$$
+
+Under the pinned `payg-voice-v1` planning schedule (`₹0.49 / min` STT, `₹2.00 / 1,000` UTF-16 TTS characters, `₹0.50 / page` Parse, `₹1.00 / page` Extraction) — **illustrative planning inputs only, not vendor invoice guarantees**:
+
+| Session Profile | Labeled Input Assumptions | STT Formula Term | TTS Formula Term | Paid Doc Pages | Estimated Session Spend (`payg-voice-v1`) | Illustrative Sessions per Verified `₹800` Dev Pool* | Illustrative Sessions per Verified `₹1,000` Pool* |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Zero-Spend Typed / Local Review (`Auto` or `Off`)** | `0` spoken turns, `5` typed turns, `2` browser-local PDF/OCR checks, `0` Listen clicks | `₹0.000` (`0s`) | `₹0.000` (`0` chars) | `₹0.000` (`0` pg) | **`₹0.000`** | No Sarvam charge | No Sarvam charge |
+| **Low Voice Session** | `3` short spoken turns (`18s` total trimmed STT), `Voice replies: Auto` (`240` compact TTS chars + `1` free replay), `0` cloud doc pages | `₹0.147` (`18 × 0.49 / 60`) | `₹0.480` (`240 × 2.00 / 1000`) | `₹0.000` (`0` pg) | **`₹0.627`** | ~1,275 sessions | ~1,594 sessions |
+| **Typical Voice + Paperwork Session** | `9` spoken turns (`60s` total STT) + `4` tap/typed turns, `Voice replies: Auto` (`834` compact TTS chars w/ `1` generic hit + `4` free tab replays), browser-local doc check (`0` cloud pages) | `₹0.490` (`60 × 0.49 / 60`) | `₹1.668` (`834 × 2.00 / 1000`) | `₹0.000` (`0` pg) | **`₹2.158`** | ~370 sessions | ~463 sessions |
+| **High Voice + Consented Cloud Page Session** | `15` spoken/typed turns w/ `Voice replies: On` (`120s` STT, `2,400` TTS chars incl. `2` `"Hear details"` expansions + `1` `150`-char neutral audio export) + `1` explicitly consented remote OCR page | `₹0.980` (`120 × 0.49 / 60`) | `₹5.100` (`2,550 × 2.00 / 1000`) | `₹1.000` (`1` extract pg) | **`₹7.080`** *(within `₹8` case cap)* | ~112 sessions | ~141 sessions |
+
+*\*Remaining session counts depend strictly on the **verified remaining spendable credits** in the operator's Sarvam dashboard (`SARVAM_CONFIRMED_WALLET_BALANCE_INR`) minus the `₹200` locked judging reserve (`SARVAM_JUDGING_RESERVE_INR`), and are illustrative planning estimates rather than guaranteed capacity. Non-Sarvam general-answer / structured-extractor tokens (Gemini / OpenAI) are metered in separate provider scopes.*
+
 ---
 
 ## 3. Credit Allocation Envelope & Free Fallbacks

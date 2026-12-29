@@ -1,8 +1,8 @@
 # Navi AI — Complete Setup, Deployment, Release Gates & Rollback Runbook
 
-This runbook documents every supported runtime configuration of **Navi AI** (`feature/navi-paperwork`), including credential-free local runs, Docker Compose (`Redis` + `PostgreSQL/pgvector` + background worker), EY Techathon 7.0 competition mode (`PACK_MODE=approved`), general multi-service deployment on Vercel, the optional Chromium Manifest V3 side-panel extension, Sarvam ₹1,000 pilot budget controls, and rollback procedures.
+This runbook documents every supported runtime configuration of **Navi AI** (`main` · Revision 3), including credential-free local runs, Docker Compose (`Redis` + `PostgreSQL/pgvector` + background worker), EY Techathon 7.0 competition mode (`PACK_MODE=approved`), general conversational + paperwork deployment on Vercel, browser-local document reading, typed agentic portal tools (`Guidance | Draft | Assisted entry | Authorized submission | Practice`), distributed Sarvam ₹1,000 budget controls (`RedisBudgetDriver`), and rollback procedures.
 
-> **Zero-Spend Safety Default:** Autonomous builds, CI, Playwright runs, and local demos execute with `PROVIDER_MODE=fixture`, `PAID_PROVIDER_KILL_SWITCH=true`, and `ENABLE_PAID_SARVAM=false` (`₹0.00` live vendor spend). Never enable live paid keys without setting explicit caps first.
+> **Zero-Spend Safety Default:** Autonomous builds, CI, Playwright runs, and local demos execute with `PROVIDER_MODE=fixture`, `PAID_PROVIDER_KILL_SWITCH=true`, and `ENABLE_PAID_SARVAM=false` (`₹0.00` live vendor spend). Never enable live paid keys without confirming your current Sarvam dashboard balance and setting explicit caps first.
 
 ---
 
@@ -19,24 +19,27 @@ This runbook documents every supported runtime configuration of **Navi AI** (`fe
 
 | Capability | `general` (`DEPLOYMENT_POLICY=general`) | `simulation` (`DEPLOYMENT_POLICY=simulation`) | `competition` (`PACK_MODE=approved`) |
 |---|---|---|---|
-| Reviewed multi-service packs (`Delhi`, `Passport`, `PAN`) | Enabled | Enabled | **Disabled** (only 1 pinned approved pack) |
-| Synthetic 4th service (`River Library .invalid`) | Disabled | **Enabled** | **Disabled** |
-| Cited official knowledge retrieval (`pgvector` + lexical) | Enabled | Enabled (incl. synthetic) | **Disabled** |
-| Local PDF extraction (`unpdf`) & offline Tesseract OCR | Enabled (opt-in sheet) | Enabled | **Disabled** (`403`, UI absent) |
-| Official portal boundary & step-by-step handoff (`UX07`) | Guidance only | Guidance + local practice fill & receipt | **Disabled** (`403`, UI absent) |
-| Optional MV3 extension single-use pairing | Disabled on real hosts unless contract-approved | **Enabled** (`127.0.0.1:3200`) | **Disabled** |
-| Missing / withdrawn pack fallback | Scoped notice | Scoped notice | **Fails closed (`503`)** |
+| Open general conversation (math, units, explanations, translations) | **Enabled** | **Enabled** | **Disabled** (strictly scoped to assigned pack) |
+| Reviewed multi-service packs (`Delhi`, `Passport`, `PAN`) | **Enabled** (verified SHA-256 digests) | **Enabled** | **Disabled** (only 1 pinned approved pack) |
+| Dynamic official-source HTTPS research (unregistered public services) | **Enabled** (allowlisted public domains + durable index) | **Enabled** | **Disabled** |
+| Synthetic 4th service (`River Library .invalid`) & practice simulator | **Disabled** (`0` practice UI/flags) | **Enabled** | **Disabled** |
+| Browser-local document reading (`ENABLE_PERSONAL_UPLOADS=false`) | **Enabled** (`0` file bytes sent to server) | **Enabled** | **Disabled** unless `ALLOW_APPROVED_UPLOADS=true` |
+| Consented server PDF/OCR (`ENABLE_PERSONAL_UPLOADS=true`) | Opt-in per session (`403` when `false`) | Opt-in per session | **Disabled** (`403`, UI absent) |
+| Typed portal tools (`list_portal_capabilities`, `generate_submission_draft`, `prepare_portal_handoff`) | `Guidance` + `Draft` (`0` real portal writes) | `Guidance` + `Draft` + `Practice` (`127.0.0.1:3200` sandbox receipt) | **Disabled** (`403`, UI absent) |
+| Optional MV3 extension single-use pairing | **Disabled** (`allowExtensionPairing: false`) | **Enabled** (`127.0.0.1:3200`) | **Disabled** |
+| Distributed provider budget (`RedisBudgetDriver`) | Required in `STORE_MODE=redis` (fails closed on outage) | Memory / FileLocked / Redis | Required (`STORE_MODE=redis`) |
+| Missing / withdrawn / tampered pack fallback | Rejects invalid digest or future verification date | Rejects invalid digest | **Fails closed (`503`)** |
 | Session idle / max TTL | `10m` (`600s`) / `60m` (`3600s`) | `10m` / `60m` | `10m` / `60m` |
 
-### Per-Service Capability Coverage
+### Per-Service Portal Capability Tiers (`src/portal/agenticTools.ts`)
 
-| Service Pack | Cited Answers | Reviewed Checklist & Planner | Printable Draft PDF & Neutral Audio | Local Document Review | Portal Handoff | Extension Fill / Practice Submit |
-|---|---|---|---|---|---|---|
-| `delhi-wcd-widow-new` (`demo.2026-12-27.2`) | Yes (`32` passages) | Yes (`9` rows, `10` actions, `F1/W1` conflict) | Yes | Yes (`general`) | Guidance (`edistrict.delhigovt.nic.in`) | No (guidance only) |
-| `in-passport-adult-fresh` (`reviewed.2026-12-28.1`) | Yes (`6` MEA passages) | Yes (`DOB`, `Identity`, `Address`) | Yes | Yes (`general`) | Guidance (`passportindia.gov.in`) | No (guidance only) |
-| `in-pan-individual-correction` (`reviewed.2026-12-28.1`) | Yes (`5` Rule 114(4) passages) | Yes (`Identity`, `Address`, `DOB`, `Existing PAN`, `Name Change`) | Yes | Yes (`general`) | Guidance (`tin.tin.nsdl.com`) | No (guidance only) |
-| `river-library-membership` (`sim.2026-12-28.2`, `.invalid`) | Yes (`RL1–RL7`) | Yes (adult new + renewal, `RL3` exemption) | Yes (labeled practice) | Yes (`simulation`) | Practice portal (`127.0.0.1:3200`) | **Yes** (fictional 2-page form & practice receipt) |
-| Other public paperwork (e.g. Municipal Trade Licence) | Cited-only (`cited_information`) | Abstains from unreviewed checklist | Summary of cited excerpts | Manual / local | Names competent authority | No |
+| Service / Domain | Capability Tier | Cited Answers & Checklist | Printable Draft & Neutral Audio | Document Review | Official Handoff / Submission Behavior |
+|---|---|---|---|---|---|
+| `delhi-wcd-widow-new` (`demo.2026-12-27.2`) | `Draft` + `Guidance` | Yes (`32` passages, `9` rows, `F1/W1` conflict) | Yes | Browser-local default (`0` server bytes) | Non-sensitive draft + `edistrict.delhigovt.nic.in` handoff (`0` portal writes) |
+| `in-passport-adult-fresh` (`reviewed.2026-12-28.1`) | `Draft` + `Guidance` | Yes (`6` MEA passages; real SHA-256 `3ba564aa...`) | Yes | Browser-local default | Non-sensitive draft + `passportindia.gov.in` handoff; live filing refused (`0` portal writes) |
+| `in-pan-individual-correction` (`reviewed.2026-12-28.1`) | `Draft` + `Guidance` | Yes (`5` Rule 114(4) passages; real SHA-256 `c4ef87ac...`) | Yes | Browser-local default | Non-sensitive draft + `tin.tin.nsdl.com` / `incometaxindia.gov.in` handoff (`0` portal writes) |
+| `river-library-membership` (`sim.2026-12-28.2`, `.invalid`) | `Practice` (`simulation` only) | Yes (`RL1–RL7`, `RL3` exemption) | Yes (labeled practice) | Browser-local / local | Single-use payload-digest-bound approval grant -> isolated `127.0.0.1` sandbox receipt |
+| Dynamic official public services (`gov.in`, `nic.in`, `gov.uk`, etc.) | `Guidance` | Live HTTPS fetch + passage extraction + durable cache | Cited summary | Browser-local manual/file | Verified official domain link + unresolved questions clearly labeled |
 
 ---
 
