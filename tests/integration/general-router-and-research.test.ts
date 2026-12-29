@@ -260,7 +260,12 @@ describe('NAVI-REPAIR Sections 7 & 8 (R14, R15, R16, R20, R23) — General Orche
     expect(t6b.decisionKind).toBe('control');
     expect(t6b.chatThread.activeGoal?.id).toContain('passport');
 
-    // Step 6c: "Can I register a birth in Pune?" -> researches birth registration while pausing passport
+    // Step 6c: "Can I register a birth in Pune?" with ENABLE_PUBLIC_RETRIEVAL=false -> zero network discovery, honest unverified notice while pausing passport
+    const transportSpy = new ProviderCallSpy({
+      blockLivePaidHosts: true,
+      blockPublicWebHosts: true,
+    });
+    setGlobalProviderSpyForTests(transportSpy);
     const t6c = await sendTextTurn({
       cookie: sess.cookie,
       csrf: sess.csrf,
@@ -268,8 +273,11 @@ describe('NAVI-REPAIR Sections 7 & 8 (R14, R15, R16, R20, R23) — General Orche
       requestId: 'demo_step_6c',
       text: 'Can I register a birth in Pune?',
     });
+    transportSpy.setBlockPublicWebHosts(false);
     expect(t6c.decisionKind).toBe('paperwork_research');
-    expect(t6c.projection.subtextEn).toMatch(/21 days/i);
+    expect(transportSpy.getEvents().filter((e) => e.kind === 'public_fetch').length).toBe(0);
+    expect(t6c.projection.subtextEn).toMatch(/disabled|No verified official passage|verify directly/i);
+    expect(t6c.projection.subtextEn).not.toMatch(/within 21 days/i);
     expect(t6c.chatThread.pausedGoals.some((g) => g.id.includes('passport'))).toBe(true);
 
     // Resume passport and Step 7 (R20): "Can you file this?" -> honest draft + verified portal + 0 writes

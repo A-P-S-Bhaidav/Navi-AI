@@ -36,7 +36,7 @@ test('voice label and chevron are centered together for each option and language
       await page.locator('button.lang-btn').click();
       await expect(page.locator('.voice-pref-select')).toHaveAttribute('aria-label', 'आवाज़ उत्तर');
     }
-    for (const width of [320, 390, 1440]) {
+    for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 880 });
       for (const value of ['auto', 'on', 'off']) {
         const select = page.locator('.voice-pref-select');

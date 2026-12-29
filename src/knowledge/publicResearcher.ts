@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import path from 'node:path';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { screenAndRedactTranscript } from '@/domain/redaction';
+import { getGlobalProviderSpy } from '@/providers/spy';
 import {
   AuthoritySecurityError,
   isPrivateOrLoopbackHost,
@@ -526,7 +527,20 @@ export async function fetchVerifiedPublicDocument(
         reqHeaders['If-Modified-Since'] = options.lastModified;
       }
 
-      const res = await fetch(parsed.toString(), {
+      const targetUrl = parsed.toString();
+      const spy = getGlobalProviderSpy();
+      spy.assertUrlPermitted(targetUrl);
+      spy.record({
+        vendor: 'public_web',
+        kind: 'public_fetch',
+        outcome: 'local_zero_cost',
+        causation: 'retrieval',
+        estimatedMicroInr: 0,
+        deliveredToUser: true,
+        reasonCode: targetUrl,
+      });
+
+      const res = await fetch(targetUrl, {
         method: 'GET',
         headers: reqHeaders,
         redirect: 'manual',
@@ -730,6 +744,7 @@ export class DurablePublicResearcher {
   private readonly policyScope: 'general' | 'simulation';
   private readonly authorities: readonly ReviewedAuthorityEntry[];
   private readonly allowIsolatedTestHttpOrigins: readonly string[];
+  private readonly allowNetworkFetch: boolean;
   private readonly inFlight = new Map<string, Promise<DurablePublicDocumentRecord | null>>();
 
   public metrics = {
@@ -746,6 +761,7 @@ export class DurablePublicResearcher {
     policyScope?: 'general' | 'simulation';
     authorities?: readonly ReviewedAuthorityEntry[];
     allowIsolatedTestHttpOrigins?: readonly string[];
+    allowNetworkFetch?: boolean;
   }) {
     this.indexFilePath =
       options?.indexFilePath ??
@@ -754,6 +770,7 @@ export class DurablePublicResearcher {
     this.policyScope = options?.policyScope ?? 'general';
     this.authorities = options?.authorities ?? EXTENDED_PUBLIC_AUTHORITIES;
     this.allowIsolatedTestHttpOrigins = options?.allowIsolatedTestHttpOrigins ?? [];
+    this.allowNetworkFetch = options?.allowNetworkFetch ?? true;
   }
 
   public loadIndexFromDisk(): DurableIndexPayload {
@@ -832,6 +849,26 @@ export class DurablePublicResearcher {
         wasCacheHit: true,
         contentChanged: false,
         withdrawn: false,
+        quarantinedInjections: 0,
+      };
+    }
+
+    if (!this.allowNetworkFetch) {
+      if (existing && !existing.withdrawnAtMs) {
+        this.metrics.warmIndexHits += 1;
+        return {
+          record: existing,
+          wasCacheHit: true,
+          contentChanged: false,
+          withdrawn: false,
+          quarantinedInjections: 0,
+        };
+      }
+      return {
+        record: null,
+        wasCacheHit: false,
+        contentChanged: false,
+        withdrawn: Boolean(existing?.withdrawnAtMs),
         quarantinedInjections: 0,
       };
     }
@@ -1039,15 +1076,17 @@ export class DurablePublicResearcher {
     const isVolatileTopic =
       params.plan.questionType === 'fee' || params.plan.questionType === 'deadline';
 
-    // Discover candidate URLs from caller override or seed registry
-    let urlsToCheck: string[] = [...(params.candidateUrls ?? [])];
-    if (urlsToCheck.length === 0) {
+    // Discover candidate URLs from caller override or seed registry ONLY when network retrieval is enabled!
+    let urlsToCheck: string[];
+    if (params.candidateUrls !== undefined) {
+      urlsToCheck = [...params.candidateUrls];
+    } else if (this.allowNetworkFetch) {
       const seed = PUBLIC_DISCOVERY_SEEDS.find(
         (s) => s.procedureKey === params.plan.procedureKey || s.match.test(screened),
       );
-      if (seed) {
-        urlsToCheck = [...seed.urls];
-      }
+      urlsToCheck = seed ? [...seed.urls] : [];
+    } else {
+      urlsToCheck = [];
     }
     urlsToCheck = urlsToCheck.slice(0, 4); // Bounded loop: max 3 primary + 1 follow-up
 
@@ -1192,48 +1231,17 @@ export class DurablePublicResearcher {
       }
     }
 
-    // Specialized statutory Birth Registration synthesis when official CRS/RBD rules apply and external dc.crsorgi portal blocks anonymous bots
-    if (topPassages.length === 0 && params.plan.procedureKey === 'birth_registration_india') {
-      const jur = params.plan.jurisdiction ?? 'your municipality';
-      const isDelayed = params.plan.variant === 'delayed_over_1_year';
-      const summaryEn = isDelayed
-        ? `For a birth in ${jur} registered more than 1 year after occurrence (delayed registration under Section 13(3) of the Registration of Births and Deaths Act, 1969), registration requires an order from an Executive Magistrate / prescribed authority, proof of birth place/date (such as hospital birth record), parents' identity/address proof, and the local Municipal Registrar's late fee. Live municipal fee schedules could not be fetched directly right now—confirm the exact magistrate-order form at the ${jur} Municipal Birth & Death Registration ward office.`
-        : `Under the Registration of Births and Deaths Act, 1969 (Civil Registration System), births in ${jur} reported within 21 days of occurrence are registered free of statutory fee with the local Municipal Registrar using the hospital birth report and parents' identity/address details; reporting after 21 days triggers delayed-registration affidavits/orders depending on the delay duration. Verify ward-specific submission steps with the ${jur} Municipal Corporation registrar.`;
-      const summaryHi = isDelayed
-        ? `${jur} में 1 वर्ष से अधिक देरी से जन्म पंजीकरण (जन्म और मृत्यु रजिस्ट्रीकरण अधिनियम, 1969 की धारा 13(3)) के लिए कार्यपालक मजिस्ट्रेट का आदेश, जन्म का अस्पताल रिकॉर्ड और माता-पिता का पहचान/पता प्रमाण आवश्यक होता है। सटीक वर्तमान शुल्क ${jur} नगर निगम जन्म-मृत्यु कार्यालय से सत्यापित करें।`
-        : `जन्म और मृत्यु रजिस्ट्रीकरण अधिनियम, 1969 के तहत ${jur} में जन्म के 21 दिनों के भीतर स्थानीय नगर निकाय रजिस्ट्रार के पास निःशुल्क पंजीकरण होता है; 21 दिन बाद विलंबित पंजीकरण नियम लागू होते हैं।`;
-      return {
-        procedureKey: params.plan.procedureKey,
-        coverageLevel: 'unconfirmed',
-        cacheHit: false,
-        revalidatedCount,
-        fetchedCount,
-        withdrawnUrls,
-        contradictionDetected: false,
-        contradictionQuestionEn: null,
-        contradictionQuestionHi: null,
-        quarantinedInjectionCount,
-        passages: [],
-        headlineEn: `${params.plan.procedureLabelEn} — Statutory Guidance & Verification Step`,
-        headlineHi: `${params.plan.procedureLabelHi} — वैधानिक मार्गदर्शन और सत्यापन`,
-        summaryEn,
-        summaryHi,
-        conciseSpeechEn: summaryEn.split(/(?<=[.!?])\s+/)[0] ?? summaryEn,
-        conciseSpeechHi: summaryHi.split(/(?<=[।.!?])\s+/)[0] ?? summaryHi,
-        officeQuestionEn: `Which ward registrar window and exact form apply for ${isDelayed ? 'delayed (>1 year) ' : ''}birth registration in ${jur}?`,
-        officeQuestionHi: `${jur} में जन्म पंजीकरण के लिए किस वार्ड रजिस्ट्रार कार्यालय और फॉर्म का उपयोग करना है?`,
-      };
-    }
-
     if (topPassages.length === 0) {
       const labelEn = params.plan.procedureLabelEn;
       const labelHi = params.plan.procedureLabelHi;
-      const gapMsgEn =
-        withdrawnUrls.length > 0
+      const gapMsgEn = !this.allowNetworkFetch
+        ? `Live public source retrieval is disabled in this environment, and no verified official passage in the local index confirms this rule or fee for ${labelEn}. Please verify directly with the issuing authority before applying.`
+        : withdrawnUrls.length > 0
           ? `I could not retrieve a live verified official rule page for ${labelEn} (checked URLs were unavailable or withdrawn). I have not guessed the rule or fee—please verify directly on the issuing authority's official portal.`
           : `No verified official passage in the current index confirms this exact rule or fee for ${labelEn}. Please verify directly with the issuing authority before applying.`;
-      const gapMsgHi =
-        withdrawnUrls.length > 0
+      const gapMsgHi = !this.allowNetworkFetch
+        ? `इस वातावरण में लाइव सार्वजनिक स्रोत खोज बंद है, और ${labelHi} के लिए कोई सत्यापित आधिकारिक अंश उपलब्ध नहीं है। कृपया संबंधित कार्यालय से सीधे पुष्टि करें।`
+        : withdrawnUrls.length > 0
           ? `${labelHi} के लिए वर्तमान आधिकारिक पृष्ठ उपलब्ध नहीं हो सका। बिना आधिकारिक स्रोत के नियम या शुल्क का अनुमान नहीं लगाया गया है—कृपया संबंधित विभाग के आधिकारिक पोर्टल पर जांचें।`
           : `${labelHi} के इस नियम या शुल्क की पुष्टि किसी सत्यापित आधिकारिक अंश से नहीं हुई है। कृपया संबंधित कार्यालय से पुष्टि करें।`;
       return {

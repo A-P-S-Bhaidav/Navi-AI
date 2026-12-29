@@ -72,13 +72,19 @@ export class ProviderCallSpy {
   private events: ProviderSpyEvent[] = [];
   private seq = 0;
   private blockLivePaidHosts = true;
+  private blockPublicWebHosts = false;
 
-  constructor(opts?: { blockLivePaidHosts?: boolean }) {
+  constructor(opts?: { blockLivePaidHosts?: boolean; blockPublicWebHosts?: boolean }) {
     this.blockLivePaidHosts = opts?.blockLivePaidHosts ?? true;
+    this.blockPublicWebHosts = opts?.blockPublicWebHosts ?? false;
   }
 
   public setBlockLivePaidHosts(block: boolean): void {
     this.blockLivePaidHosts = block;
+  }
+
+  public setBlockPublicWebHosts(block: boolean): void {
+    this.blockPublicWebHosts = block;
   }
 
   public assertUrlPermitted(url: string): void {
@@ -94,6 +100,9 @@ export class ProviderCallSpy {
       throw new UnauthorizedLiveProviderCallError(url, host);
     }
     if (this.blockLivePaidHosts && PAID_PROVIDER_HOSTS.has(host)) {
+      throw new UnauthorizedLiveProviderCallError(url, host);
+    }
+    if (this.blockPublicWebHosts && host !== '127.0.0.1' && host !== 'localhost') {
       throw new UnauthorizedLiveProviderCallError(url, host);
     }
   }

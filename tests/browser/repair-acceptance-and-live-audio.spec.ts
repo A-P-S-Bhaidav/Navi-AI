@@ -1,10 +1,57 @@
 import { test, expect } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
+import net from 'node:net';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createSyntheticPdf } from '../../src/documents/syntheticFixtures';
 import { encodePcm16 } from '../../src/providers/pcm';
+
+function allocateFreeLoopbackPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
+async function terminateProcessGroupCleanly(proc: ChildProcess | null): Promise<void> {
+  if (!proc || proc.exitCode !== null) return;
+  const pid = proc.pid;
+  const waitExit = new Promise<void>((resolve) => {
+    proc.once('exit', () => resolve());
+  });
+  try {
+    if (pid && process.platform !== 'win32') {
+      process.kill(-pid, 'SIGTERM');
+    } else {
+      proc.kill('SIGTERM');
+    }
+  } catch {
+    // already exited
+  }
+  const finished = await Promise.race([
+    waitExit.then(() => true),
+    new Promise<boolean>((r) => setTimeout(() => r(false), 3500)),
+  ]);
+  if (!finished) {
+    try {
+      if (pid && process.platform !== 'win32') {
+        process.kill(-pid, 'SIGKILL');
+      } else {
+        proc.kill('SIGKILL');
+      }
+    } catch {
+      // ignore
+    }
+    await Promise.race([waitExit, new Promise<void>((r) => setTimeout(r, 1000))]);
+  }
+}
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'qa-artifacts/screenshots');
 mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -30,8 +77,9 @@ test.describe('NAVI-REPAIR Section 1, 3, 4, 11 & Appendix A3 — Full Live-Mode 
   let upstreamServer: Server;
   let upstreamPort = 0;
   let liveNextProc: ChildProcess | null = null;
-  const livePort = 3106;
-  const liveBaseUrl = `http://127.0.0.1:${livePort}`;
+  let livePort = 0;
+  let liveBaseUrl = '';
+  let isolatedTmpDir = '';
 
   let sttDispatches = 0;
   let lastSttFilename = '';
@@ -120,14 +168,26 @@ test.describe('NAVI-REPAIR Section 1, 3, 4, 11 & Appendix A3 — Full Live-Mode 
     upstreamPort = (upstreamServer.address() as { port: number }).port;
     const mockOrigin = `http://127.0.0.1:${upstreamPort}`;
 
-    // Start real production Next.js server in PROVIDER_MODE=live pointed strictly at local HTTP provider double!
+    livePort = await allocateFreeLoopbackPort();
+    liveBaseUrl = `http://127.0.0.1:${livePort}`;
+    isolatedTmpDir = mkdtempSync(path.join(os.tmpdir(), 'navi-live-e2e-'));
+    const isolatedKbPath = path.join(isolatedTmpDir, 'public-kb-index.json');
+
+    // Verify port is genuinely closed before spawning so a stale server can never answer!
+    await expect(fetch(`${liveBaseUrl}/healthz`)).rejects.toThrow();
+
+    // Spawn Node directly on Next.js CLI binary in its own detached process group (no npx orphan!)
+    const nextBinPath = path.join(process.cwd(), 'node_modules', 'next', 'dist', 'bin', 'next');
     liveNextProc = spawn(
-      'npx',
-      ['next', 'start', '--hostname', '127.0.0.1', '--port', String(livePort)],
+      process.execPath,
+      [nextBinPath, 'start', '--hostname', '127.0.0.1', '--port', String(livePort)],
       {
         cwd: process.cwd(),
+        detached: process.platform !== 'win32',
         env: {
           ...process.env,
+          NO_PROXY: '127.0.0.1,localhost',
+          no_proxy: '127.0.0.1,localhost',
           DEPLOYMENT_POLICY: 'general',
           PACK_MODE: 'demo',
           PROVIDER_MODE: 'live',
@@ -137,6 +197,7 @@ test.describe('NAVI-REPAIR Section 1, 3, 4, 11 & Appendix A3 — Full Live-Mode 
           PAID_PROVIDER_KILL_SWITCH: 'false',
           ENABLE_PERSONAL_UPLOADS: 'false',
           ENABLE_PUBLIC_RETRIEVAL: 'false',
+          PUBLIC_KB_INDEX_PATH: isolatedKbPath,
           SARVAM_API_KEY: 'fake-local-double-sarvam-key',
           SARVAM_API_BASE_URL: mockOrigin,
           EXTRACTOR_VENDOR: 'gemini',
@@ -149,25 +210,55 @@ test.describe('NAVI-REPAIR Section 1, 3, 4, 11 & Appendix A3 — Full Live-Mode 
       },
     );
 
-    // Wait for /healthz on liveNextProc
+    // Wait for /healthz AND verify /api/v1/session proves this exact live-configured instance answered!
+    let serverVerified = false;
     const deadline = Date.now() + 25_000;
     while (Date.now() < deadline) {
       try {
         const r = await fetch(`${liveBaseUrl}/healthz`);
-        if (r.ok) break;
-      } catch {
-        // retry
+        if (r.ok) {
+          const sessCheck = await fetch(`${liveBaseUrl}/api/v1/session`);
+          if (sessCheck.ok) {
+            const payload = (await sessCheck.json()) as {
+              deploymentPolicy?: string;
+              isSimulatedProvider?: boolean;
+              capabilities?: { allowCitedPublicResearch?: boolean };
+            };
+            if (
+              payload.deploymentPolicy === 'general' &&
+              payload.isSimulatedProvider === false &&
+              payload.capabilities?.allowCitedPublicResearch === false
+            ) {
+              serverVerified = true;
+              break;
+            }
+            throw new Error(
+              `Unexpected server answered on ${liveBaseUrl}: ${JSON.stringify(payload)}`,
+            );
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith('Unexpected server answered')) {
+          throw err;
+        }
       }
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    if (!serverVerified) {
+      throw new Error(`Live-configured Next.js test server failed to start on ${liveBaseUrl}`);
     }
   });
 
   test.afterAll(async () => {
-    if (liveNextProc) {
-      liveNextProc.kill('SIGTERM');
-      liveNextProc = null;
+    await terminateProcessGroupCleanly(liveNextProc);
+    liveNextProc = null;
+    if (liveBaseUrl) {
+      await expect(fetch(`${liveBaseUrl}/healthz`)).rejects.toThrow();
     }
     await new Promise<void>((resolve) => upstreamServer.close(() => resolve()));
+    if (isolatedTmpDir) {
+      rmSync(isolatedTmpDir, { recursive: true, force: true });
+    }
   });
 
   test('Appendix A3 Synthetic Chromium Transport Probe: MediaRecorder 4.2s WebM (>37,500 bytes) normalizes to exact 16 kHz mono WAV', async ({
@@ -422,7 +513,9 @@ test.describe('NAVI-REPAIR Section 1, 3, 4, 11 & Appendix A3 — Full Live-Mode 
 
     await composer.fill('Can I register a birth in Pune?');
     await sendBtn.click();
-    await expect(page.locator('.turn-assistant').last()).toContainText(/21 days/i);
+    await expect(page.locator('.turn-assistant').last()).toContainText(
+      /disabled|No verified official passage|verify directly/i,
+    );
 
     // --- STEP 7 (R18, R19, R20): Review fictional document locally -> return to passport -> "Can you file this?" ---
     await page.getByRole('button', { name: 'Attach or review file' }).click();
@@ -508,6 +601,7 @@ test.describe('NAVI-REPAIR Section 1, 3, 4, 11 & Appendix A3 — Full Live-Mode 
     });
 
     await page.goto(liveBaseUrl);
+    await expect(page.locator('h1')).toHaveText('What can I help you with?');
     await page.getByLabel('Voice replies').selectOption('on');
 
     await page.locator('textarea.composer-textarea').fill('What is 15% of 600?');

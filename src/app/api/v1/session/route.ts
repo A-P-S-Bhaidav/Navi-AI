@@ -202,6 +202,7 @@ export async function GET(req: NextRequest) {
           },
           capabilities: {
             allowMultiService: caps.allowMultiService,
+            allowCitedPublicResearch: caps.allowCitedPublicResearch,
             allowLocalDocumentReview: caps.allowLocalDocumentReview,
             allowServerPersonalUploads: caps.allowServerPersonalUploads,
             allowPortalGuidance: caps.allowPortalGuidance,

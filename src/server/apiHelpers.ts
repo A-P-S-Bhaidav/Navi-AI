@@ -186,6 +186,7 @@ export function buildClientSessionPayload(
     },
     capabilities: {
       allowMultiService: capabilities.allowMultiService,
+      allowCitedPublicResearch: capabilities.allowCitedPublicResearch,
       allowLocalDocumentReview: capabilities.allowLocalDocumentReview,
       allowServerPersonalUploads: capabilities.allowServerPersonalUploads,
       allowPortalGuidance: capabilities.allowPortalGuidance,

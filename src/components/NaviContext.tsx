@@ -611,6 +611,15 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           setPlayingResponseId(responseId);
         }
       } catch (err) {
+        // Detach audio listeners BEFORE revoking object URL so media loader never fires false onerror!
+        audio.onplaying = null;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.pause();
+        audio.removeAttribute('src');
+        if (activeAudioElRef.current === audio) {
+          activeAudioElRef.current = null;
+        }
         if (activeAudioUrlRef.current === url) {
           URL.revokeObjectURL(url);
           activeAudioUrlRef.current = null;
@@ -895,13 +904,21 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   );
 
   const refreshCanonicalSession = useCallback(async () => {
+    const genAtRequestStart = sessionGenRef.current;
     try {
       const res = await fetch('/api/v1/session', {
         method: 'GET',
         headers: { 'Cache-Control': 'no-cache' },
       });
+      // Ignore stale mount GET if a new session was created or cleared while GET was in flight!
+      if (genAtRequestStart !== sessionGenRef.current) {
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
+        if (genAtRequestStart !== sessionGenRef.current) {
+          return;
+        }
         if (data.active === false) {
           wipeClientPrivateState();
           setServiceUnavailableError(null);
@@ -1173,6 +1190,7 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     csrf: string;
     rev: number;
   } | null> => {
+    sessionGenRef.current += 1;
     try {
       const res = await fetch('/api/v1/session', {
         method: 'POST',

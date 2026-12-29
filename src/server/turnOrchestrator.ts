@@ -766,11 +766,15 @@ export function createServerPublicResearcher(
   registry?: ServiceRegistry | null,
   packModule?: LoadedServiceModule,
 ): DurablePublicResearcher {
-  void config;
   void registry;
   void packModule;
   return new DurablePublicResearcher({
     policyScope: capabilities.policy === 'simulation' ? 'simulation' : 'general',
+    allowNetworkFetch: Boolean(
+      capabilities.allowPublicWebFetch &&
+        capabilities.allowCitedPublicResearch &&
+        config.gates.enablePublicRetrieval,
+    ),
   });
 }
 
