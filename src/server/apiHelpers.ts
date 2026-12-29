@@ -7,6 +7,7 @@ import {
 } from '@/services/packLoader';
 import { ServiceRegistry } from '@/services/registry';
 import { projectCaseState } from '@/domain/engine';
+import { buildCompactSpeechPlan } from '@/domain/speechPlan';
 import { projectUniversalTaskToCaseProjection } from '@/domain/multiTaskEngine';
 import { DEMO_SIMULATED_CLIPS } from '@/providers/adapters';
 import { getServerConfig, ConfigValidationError, type ServerConfig } from './config';
@@ -88,12 +89,19 @@ export function registerPermittedResponse(
   config: ServerConfig,
 ) {
   const proj = computeEffectiveProjection(record, packModule, config);
+  const speechPlan = buildCompactSpeechPlan(record.state, proj);
   record.permittedResponses[proj.responseId] = {
     revision: proj.revision,
-    textHi: proj.spokenReplyHi,
-    textEn: proj.spokenReplyEn,
-    conciseHi: proj.conciseSpokenReplyHi,
-    conciseEn: proj.conciseSpokenReplyEn,
+    textHi: speechPlan.detailedHi,
+    textEn: speechPlan.detailedEn,
+    conciseHi:
+      config.sarvamBudget.defaultReply === 'concise'
+        ? speechPlan.compactHi
+        : proj.conciseSpokenReplyHi,
+    conciseEn:
+      config.sarvamBudget.defaultReply === 'concise'
+        ? speechPlan.compactEn
+        : proj.conciseSpokenReplyEn,
     createdAtMs: Date.now(),
   };
   return proj;
@@ -108,6 +116,7 @@ export function buildClientSessionPayload(
 ) {
   const capabilities = resolveDeploymentCapabilities(config);
   const projection = computeEffectiveProjection(record, packModule, config);
+  const speechPlan = buildCompactSpeechPlan(record.state, projection);
   const lifecycle = computeSessionLifecycleStatus(
     record,
     capabilities.idleTtlSeconds * 1000,
@@ -147,6 +156,7 @@ export function buildClientSessionPayload(
     responseId: projection.responseId,
     csrfToken,
     projection,
+    speechPlan,
     lifecycle,
     deploymentPolicy: capabilities.policy,
     capabilities: {

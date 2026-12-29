@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { projectCaseState } from '@/domain/engine';
 import { ProviderOperationError, synthesizePermittedSpeech } from '@/providers/adapters';
-import { guardAuthenticatedRoute } from '@/server/apiHelpers';
-import { jsonError, logOperationalEvent } from '@/server/security';
+import { computeEffectiveProjection, guardAuthenticatedRoute } from '@/server/apiHelpers';
+import { getActiveProviderBudgetService } from '@/server/budget';
+import { computePayloadFingerprint, jsonError, logOperationalEvent } from '@/server/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,10 +99,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const projection = projectCaseState(
+  const projection = computeEffectiveProjection(
+    ctx.session,
     ctx.packModule,
-    ctx.session.state,
-    ctx.config.providerMode === 'fixture',
+    ctx.config,
   );
 
   if (!projection.c07AudioSummary.available || projection.exportBlocked) {
@@ -131,6 +131,44 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const budget = getActiveProviderBudgetService(ctx.config);
+  const isPaidLive =
+    ctx.config.providerMode === 'live' &&
+    !ctx.config.gates.paidProviderKillSwitch &&
+    ctx.config.gates.enablePaidSarvam;
+  const opId = `export_audio_${ctx.sessionHash.slice(0, 12)}_r${parsed.data.revision}_${parsed.data.locale}`;
+
+  if (isPaidLive) {
+    const resv = await budget.reserve({
+      operationId: opId,
+      payloadFingerprint: computePayloadFingerprint(`neutral:${parsed.data.locale}:${scriptText}`),
+      vendor: 'sarvam',
+      feature: 'tts_neutral_export',
+      caseBudgetHandle: ctx.sessionHash,
+      sarvamUnits: { ttsChars: scriptText.length },
+    });
+    if (!resv.admitted) {
+      return jsonError(
+        429,
+        resv.denialReason ?? 'SARVAM_BUDGET_CAP_REACHED',
+        resv.freeFallbackHint ?? 'Audio export budget reached. Use the printable checklist PDF instead.',
+        ctx.requestId,
+        { retryable: false },
+      );
+    }
+    const pre = await budget.confirmDispatchOrCancel(opId, {
+      killSwitchActive: ctx.config.gates.paidProviderKillSwitch,
+      paidFeatureEnabled: ctx.config.gates.enablePaidSarvam,
+      sessionAuthorized: true,
+      revisionCurrent: ctx.session.state.revision === parsed.data.revision,
+    });
+    if (!pre.proceed) {
+      return jsonError(503, pre.reason ?? 'DISPATCH_CANCELLED', 'Audio export cancelled.', ctx.requestId, {
+        retryable: false,
+      });
+    }
+  }
+
   try {
     const synth = await synthesizePermittedSpeech(ctx.config, {
       text: scriptText,
@@ -141,6 +179,19 @@ export async function POST(req: NextRequest) {
 
     // Re-check canonical revision immediately before serving attachment (C06)
     const freshSession = await ctx.store.getSession(ctx.sessionHash, false);
+    const isStillValid =
+      Boolean(freshSession) &&
+      freshSession!.state.revision === parsed.data.revision &&
+      freshSession!.state.pending === null;
+
+    if (isPaidLive) {
+      await budget.settle(opId, {
+        sarvamUnits: { ttsChars: synth.cacheHit ? 0 : scriptText.length },
+        deliveredToUser: isStillValid,
+        wastedStaleOrCancelled: !isStillValid,
+      });
+    }
+
     if (!freshSession) {
       return jsonError(
         401,
@@ -150,10 +201,7 @@ export async function POST(req: NextRequest) {
         { retryable: false },
       );
     }
-    if (
-      freshSession.state.revision !== parsed.data.revision ||
-      freshSession.state.pending !== null
-    ) {
+    if (!isStillValid) {
       return jsonError(
         409,
         'STALE_REVISION_DURING_AUDIO_EXPORT',

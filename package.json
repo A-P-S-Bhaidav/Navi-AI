@@ -23,7 +23,13 @@
     "test:browser": "playwright test",
     "eval:dry-run": "tsx scripts/evaluate.ts --dry-run",
     "eval": "tsx scripts/evaluate.ts",
-    "samples:generate": "tsx scripts/generate-samples.ts"
+    "samples:generate": "tsx scripts/generate-samples.ts",
+    "cost:replay": "tsx scripts/cost-replay.ts",
+    "db:migrate:dry-run": "tsx scripts/migrate-dry-run.ts",
+    "kb:worker": "tsx scripts/worker.ts",
+    "kb:review": "tsx scripts/knowledge-review.ts",
+    "portal:practice": "tsx scripts/practice-portal-server.ts",
+    "ext:package": "tsx scripts/package-extension.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.2.5",

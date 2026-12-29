@@ -7,6 +7,7 @@ import {
 import type { ExtractionResult, Locale } from '@/domain/types';
 import type { ServerConfig } from '@/server/config';
 import { synthesizeCleanWavBuffer } from './wav';
+import { getGlobalProviderSpy } from './spy';
 
 export class ProviderOperationError extends Error {
   public readonly code: string;
@@ -373,6 +374,10 @@ async function fetchWithTimeout(
   parentSignal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
+  // Enforce zero-paid-call & .invalid network block whenever active on global spy (COST01)
+  if (fetchImpl === fetch) {
+    getGlobalProviderSpy().assertUrlPermitted(url);
+  }
   const controller = new AbortController();
   const onParentAbort = () => controller.abort();
   parentSignal?.addEventListener('abort', onParentAbort, { once: true });
@@ -833,10 +838,10 @@ export async function synthesizePermittedSpeech(
     params.locale === 'hi' ? config.sarvam.ttsSpeakerHi : config.sarvam.ttsSpeakerEn;
   const pace = params.slowPace ? 0.85 : 1.0;
 
-  // Check allowlisted static generic prompt cache ONLY (never personalized answers!)
+  // Check allowlisted static generic prompt cache ONLY (never personalized answers!), versioned by staticCatalogVersion
   const cacheEligible =
     config.sarvam.allowStaticPromptCache && ALLOWLISTED_GENERIC_PROMPTS.has(params.text);
-  const cacheKey = `${params.packVersion}:${params.locale}:${config.sarvam.ttsModel}:${speaker}:${pace}:${params.text}`;
+  const cacheKey = `${config.sarvamBudget.staticCatalogVersion}:${params.packVersion}:${params.locale}:${config.sarvam.ttsModel}:${speaker}:${pace}:${params.text}`;
 
   if (cacheEligible) {
     const hit = staticPromptAudioCache.get(cacheKey);

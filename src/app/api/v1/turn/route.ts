@@ -9,6 +9,12 @@ import { screenAndRedactTranscript } from '@/domain/redaction';
 import { HybridKnowledgeRetriever } from '@/knowledge/hybridRetriever';
 import { inspectAndValidateAudioBuffer } from '@/providers/wav';
 import {
+  trimWavSilenceConservatively,
+  validateAuthoritativeAudioForPaidStt,
+  verifyTrimPreservesSoftSpeechOnset,
+} from '@/providers/vad';
+import { getActiveProviderBudgetService } from '@/server/budget';
+import {
   extractStructuredTurn,
   ProviderOperationError,
   transcribeAudioTurn,
@@ -189,8 +195,62 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      audioMime = inspection.detectedMime;
-      audioDurationSec = inspection.estimatedDurationSeconds ?? 3;
+      if (
+        ctx.config.providerMode === 'live' &&
+        !ctx.config.gates.paidProviderKillSwitch &&
+        ctx.config.gates.enablePaidSarvam
+      ) {
+        const authVal = validateAuthoritativeAudioForPaidStt({
+          buffer: audioBuffer,
+          maxBytes: ctx.config.limits.maxAudioBytesPerTurn,
+          maxSeconds: ctx.config.limits.maxAudioSecondsPerTurn,
+        });
+        if (!authVal.ok || !authVal.detectedMime || !authVal.conservativeBillableSeconds) {
+          const st =
+            authVal.errorCode === 'PAYLOAD_TOO_LARGE' ||
+            authVal.errorCode === 'DURATION_LIMIT_EXCEEDED'
+              ? 413
+              : authVal.errorCode === 'UNSUPPORTED_CODEC'
+                ? 415
+                : 400;
+          return jsonError(
+            st,
+            authVal.errorCode ?? 'INVALID_AUDIO',
+            'Audio duration or codec could not be verified within turn limits.',
+            ctx.requestId,
+            { retryable: false },
+          );
+        }
+        audioMime = authVal.detectedMime;
+        audioDurationSec = authVal.conservativeBillableSeconds;
+      } else {
+        audioMime = inspection.detectedMime;
+        audioDurationSec = inspection.estimatedDurationSeconds ?? 1;
+      }
+
+      // Conservative WAV silence trimming with negation-clipping safety fallback (Section 10.4.C & COST24)
+      if (audioMime === 'audio/wav') {
+        try {
+          const trimmed = trimWavSilenceConservatively(audioBuffer);
+          if (trimmed.isEmptyOrSilent) {
+            return jsonError(
+              400,
+              'SILENT_OR_EMPTY_AUDIO',
+              'No speech was detected in that recording. Please try speaking again or type your answer.',
+              ctx.requestId,
+              { retryable: false },
+            );
+          }
+          const quality = verifyTrimPreservesSoftSpeechOnset(audioBuffer, trimmed);
+          if (quality.passed) {
+            audioBuffer = trimmed.trimmedWavBuffer;
+            audioDurationSec = trimmed.trimmedDurationSeconds;
+          }
+        } catch {
+          // Non-16bit-mono WAV variants retain original validated buffer safely
+        }
+      }
+
       fingerprint = computePayloadFingerprint(
         Buffer.concat([Buffer.from(`audio:${baseRevision}:`), audioBuffer]),
       );
@@ -295,6 +355,49 @@ export async function POST(req: NextRequest) {
     let turnCostInr = 0;
 
     if (!isJson) {
+      const budget = getActiveProviderBudgetService(ctx.config);
+      const isPaidStt =
+        ctx.config.providerMode === 'live' &&
+        !ctx.config.gates.paidProviderKillSwitch &&
+        ctx.config.gates.enablePaidSarvam &&
+        !fixtureClipId;
+      const sttOpId = `stt_${ctx.sessionHash.slice(0, 12)}_${clientRequestId}`;
+
+      if (isPaidStt) {
+        const resv = await budget.reserve({
+          operationId: sttOpId,
+          payloadFingerprint: fingerprint,
+          vendor: 'sarvam',
+          feature: 'stt',
+          caseBudgetHandle: ctx.sessionHash,
+          sarvamUnits: { sttSeconds: audioDurationSec },
+        });
+        if (!resv.admitted) {
+          return jsonError(
+            429,
+            resv.denialReason ?? 'SARVAM_BUDGET_CAP_REACHED',
+            resv.freeFallbackHint ?? 'Voice budget reached; continue using "Type instead".',
+            ctx.requestId,
+            { retryable: false },
+          );
+        }
+        const pre = await budget.confirmDispatchOrCancel(sttOpId, {
+          killSwitchActive: ctx.config.gates.paidProviderKillSwitch,
+          paidFeatureEnabled: ctx.config.gates.enablePaidSarvam,
+          sessionAuthorized: true,
+          revisionCurrent: ctx.session.state.revision === baseRevision,
+        });
+        if (!pre.proceed) {
+          return jsonError(
+            503,
+            pre.reason ?? 'STT_CANCELLED',
+            'Voice recognition paused before dispatch. Continue via typed input.',
+            ctx.requestId,
+            { retryable: false },
+          );
+        }
+      }
+
       const sttRes = await transcribeAudioTurn(ctx.config, {
         audioBuffer: audioBuffer ?? Buffer.alloc(0),
         mimeType: audioMime || 'audio/wav',
@@ -302,6 +405,12 @@ export async function POST(req: NextRequest) {
         fixtureClipId,
         signal: deadlineController.signal,
       });
+      if (isPaidStt) {
+        await budget.settle(sttOpId, {
+          sarvamUnits: { sttSeconds: audioDurationSec },
+          deliveredToUser: true,
+        });
+      }
       // Immediately release audio buffer reference after STT completes (never persist raw clips!)
       audioBuffer = null;
       rawTranscript = sttRes.transcript;
