@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useNaviSession } from './NaviContext';
+import { FilingGuide } from './FilingGuide';
 import {
   CloseIcon,
   DocumentIcon,
@@ -72,6 +73,7 @@ export function WorkspaceView() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
+  const latestGuideRef = useRef<HTMLElement | null>(null);
   const lastCompositionEndAtRef = useRef<number | null>(null);
   const userScrolledUpRef = useRef<boolean>(false);
   const prevMsgCountRef = useRef<number>(0);
@@ -94,6 +96,12 @@ export function WorkspaceView() {
     const count = chatMessages.length;
     if (count > prevMsgCountRef.current && !userScrolledUpRef.current) {
       threadEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      // On short screens the guide can be taller than the area between header and composer.
+      if (latestGuideRef.current) {
+        const top = latestGuideRef.current.getBoundingClientRect().top;
+        const inset = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 12;
+        if (top < inset) window.scrollBy({ top: top - inset, behavior: 'instant' });
+      }
     }
     prevMsgCountRef.current = count;
   }, [chatMessages.length]);
@@ -174,7 +182,7 @@ export function WorkspaceView() {
     userScrolledUpRef.current = false;
     const ok = await submitTypedTurn(trimmed, editTarget);
     if (ok) {
-      setTypedValue('');
+      setTypedValue((draft) => draft === typedValue ? '' : draft);
       setEditingMessageId(null);
     }
     // Note: If submitTypedTurn returns false (temporary error/offline), typedValue remains intact in the composer!
@@ -394,12 +402,13 @@ export function WorkspaceView() {
                 (isHi ? msg.detailSpeechHi : msg.detailSpeechEn) ||
                   (isLatest && speechPlan?.hasHearDetailsOption),
               );
-              const showChecklistBtn = Boolean(msg.hasChecklist || (isLatest && hasChecklist));
+              const showChecklistBtn = msg.hasChecklist ?? (isLatest && hasChecklist);
               const whyOpen = Boolean(expandedWhyIds[msg.id]);
               const displayText = isHi ? msg.textHi : msg.textEn;
 
               return (
-                <article key={msg.id} className="turn-assistant">
+                <article key={msg.id} className="turn-assistant"
+                  ref={isLatest && msg.helpControl ? latestGuideRef : undefined}>
                   {isLatest && projection?.correctionBanner && (
                     <div className="correction-callout" role="status">
                       <strong>
@@ -423,6 +432,12 @@ export function WorkspaceView() {
                       </p>
                     ))}
                   </div>
+
+                  {isLatest && msg.helpControl && deploymentPolicy === 'general' &&
+                    capabilities.allowPortalGuidance && (
+                      <FilingGuide control={msg.helpControl} hi={isHi}
+                        busy={isProcessingTurn} reply={(text) => void submitTypedTurn(text)} />
+                    )}
 
                   {/* Inline official citations directly beside claims (Section 6 line 147) */}
                   {msg.citations && msg.citations.length > 0 && (

@@ -89,6 +89,7 @@ export interface ThreadChatMessage {
   detailSpeechEn?: string | null;
   detailSpeechHi?: string | null;
   decisionKind?: TurnDecision['kind'];
+  helpControl?: import('./filingHelp').GuideControl;
   citations?: ThreadCitationLink[];
   whySummaryEn?: string | null;
   whySummaryHi?: string | null;

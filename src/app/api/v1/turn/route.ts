@@ -1,3 +1,4 @@
+import { filingHelp } from '@/server/filingHelp';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { applyExtractedTurn, projectCaseState } from '@/domain/engine';
@@ -496,13 +497,22 @@ export async function POST(req: NextRequest) {
         capabilities: ctx.capabilities,
       });
 
+      // Resolve declared abilities and user-led guidance before calling a general model.
+      const guide = decision.kind === 'control' ? null : filingHelp(
+        screened.intentText, baseThread, ctx.capabilities, decision.kind === 'portal_action',
+      );
+      const routeKind = guide
+        ? (guide.info ? 'general_answer' : guide.control === 'pan' || guide.control === 'aadhaar'
+          ? 'portal_action' : 'clarify')
+        : decision.kind;
+
       recordVoiceTrace({
         traceRef,
         phase: 'routing',
         durationMs: Math.round(performance.now() - startMs),
         byteCount: Buffer.byteLength(screened.intentText, 'utf8'),
         normalizedMime: isJson ? 'application/json' : audioMime || 'audio/wav',
-        modelFamily: decision.kind,
+        modelFamily: routeKind,
         errorClass: null,
         httpStatus: 200,
         providerDispatched: false,
@@ -599,7 +609,7 @@ export async function POST(req: NextRequest) {
           durationMs: Math.round(performance.now() - startMs),
           byteCount: 0,
           normalizedMime: null,
-          modelFamily: decision.kind,
+          modelFamily: routeKind,
           errorClass: null,
           httpStatus: 200,
           providerDispatched: false,
@@ -616,7 +626,7 @@ export async function POST(req: NextRequest) {
           ctx.config,
           ctx.csrfToken,
           {
-            decisionKind: decision.kind,
+            decisionKind: routeKind,
             visibleUserText: screened.visibleText,
             piiProtected: screened.piiDetected,
             sanitizedTranscript: screened.visibleText,
@@ -795,6 +805,34 @@ export async function POST(req: NextRequest) {
             });
           }
         }
+      }
+
+      if (guide) {
+        if (guide.control === 'pan' || guide.control === 'aadhaar') {
+          baseThread.pendingClarification = null;
+        }
+        baseThread.overrideProjection = buildNonPackProjection({
+          baseState: ctx.session.state,
+          revision: nextRev, responseId: nextRespId,
+          locale: ctx.session.state.locale, isSimulatedProvider: isSimulatedSpeechEnv,
+          overlineEn: 'Navi AI', overlineHi: 'Navi AI',
+          headlineEn: guide.en, headlineHi: guide.hi,
+          subtextEn: '', subtextHi: '',
+          conciseSpeechEn: guide.en, conciseSpeechHi: guide.hi,
+          maskedUtterance: screened.visibleText,
+        });
+        return commitOrchestratedTurn({
+          updatedState: {
+            ...ctx.session.state, revision: nextRev, responseId: nextRespId,
+            lastMaskedUtterance: screened.visibleText,
+          },
+          resolvedPackModule: ctx.packModule,
+          assistantMessage: {
+            responseId: nextRespId, decisionKind: routeKind,
+            textEn: guide.en, textHi: guide.hi,
+            helpControl: guide.control, hasChecklist: false,
+          },
+        });
       }
 
       // --- 2. GENERAL ANSWER ---

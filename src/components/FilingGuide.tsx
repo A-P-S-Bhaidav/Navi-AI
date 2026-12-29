@@ -1,0 +1,156 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { GuideControl, GuideKey } from '@/server/filingHelp';
+
+type Pair = readonly [string, string];
+type Guide = { title: Pair; url: string; link: Pair; steps: readonly Pair[] };
+
+// Only these public entry links are available. The companion never inspects the other tab.
+const guides: Record<GuideKey, Guide> = {
+  pan: {
+    title: ['PAN name correction', 'पैन में नाम सुधार'],
+    url: 'https://www.pan.utiitsl.com/csf.html',
+    link: ['Open UTIITSL PAN services', 'UTIITSL पैन सेवा खोलें'],
+    steps: [
+      ['Start on the UTIITSL correction page. For a new correction request, choose “Apply for Changes/Correction in PAN Data”. If you already applied, check the existing request first.',
+       'UTIITSL पर नए सुधार के लिए “Apply for Changes/Correction in PAN Data” चुनें। अगर पहले आवेदन कर चुके हैं तो पहले उसका स्टेटस जाँचें।'],
+      ['Choose the application option that fits you. Follow the site’s identity checks privately. Never paste your PAN, Aadhaar, password or OTP into this chat.',
+       'अपने लिए सही विकल्प चुनें। पहचान की जाँच साइट पर ही करें। अपना पैन, आधार, पासवर्ड या ओटीपी चैट में न डालें।'],
+      ['Check the name field against the supporting record you intend to use. If the two spellings still differ or you are unsure which one is right, pause before proceeding.',
+       'नाम को उस दस्तावेज़ से मिलाएँ जिसका आप प्रमाण देना चाहते हैं। वर्तनी अलग हो या सही नाम को लेकर संदेह हो तो पहले जाँचें।'],
+      ['Use the current document list shown for your application. Supply only what the portal requests, using its specified upload or delivery method. Do not send files to this chat for filing.',
+       'पोर्टल की मौजूदा सूची देखें। माँगे गए दस्तावेज़ पोर्टल के निर्देश के अनुसार अपलोड करें या पहुँचाएँ। आवेदन के लिए फ़ाइलें इस चैट में न भेजें।'],
+      ['Review the preview, spelling, attachments and any fee. Complete any signature, payment and submission yourself on the portal. If the outcome is unclear, check the status before retrying.',
+       'विवरण, नाम, दस्तावेज़ और शुल्क जाँचें। हस्ताक्षर, भुगतान और आवेदन आप पोर्टल पर ही पूरा करें। नतीजा साफ़ न हो तो दोबारा भेजने से पहले स्थिति जाँचें।'],
+      ['Save the official acknowledgement if issued and follow any remaining instructions there. Navi has not received or verified a submission receipt.',
+       'पोर्टल पर रसीद मिले तो उसे सुरक्षित रखें और बाकी निर्देश पढ़ें। Navi को जमा होने की पुष्टि या रसीद नहीं मिली है।'],
+    ],
+  },
+  aadhaar: {
+    title: ['Aadhaar update options', 'आधार अपडेट के विकल्प'],
+    url: 'https://uidai.gov.in/',
+    link: ['Open UIDAI', 'UIDAI खोलें'],
+    steps: [
+      ['Open UIDAI and check the latest name update instructions. A document update and a change of name are different requests.',
+       'UIDAI पर नाम बदलने के ताज़ा निर्देश देखें। दस्तावेज़ अपडेट और नाम बदलने की सेवाएँ अलग हैं।'],
+      ['Check whether your change requires a centre visit. If it does, use UIDAI’s locator and confirm the required documents before travelling. If the page is unavailable, pause and try UIDAI again later.',
+       'देखें कि क्या केंद्र जाना ज़रूरी है। ज़रूरत हो तो UIDAI से केंद्र ढूँढें और जाने से पहले दस्तावेज़ों की सूची जाँचें। साइट न खुले तो बाद में फिर कोशिश करें।'],
+      ['Complete verification only with UIDAI or the authorized centre. Save any acknowledgement privately. This guide cannot confirm an update.',
+       'सत्यापन केवल UIDAI या अधिकृत केंद्र पर करें। रसीद अपने पास रखें। यह गाइड बदलाव होने की पुष्टि नहीं कर सकती।'],
+    ],
+  },
+};
+
+type Props = { control: GuideControl; hi: boolean; busy: boolean; reply: (text: string) => void };
+type PictureWindow = { requestWindow: (options: { width: number; height: number }) => Promise<Window> };
+
+export function FilingGuide({ control, hi, busy, reply }: Props) {
+  const lang = hi ? 1 : 0;
+  const [index, setIndex] = useState(0);
+  const [panel, setPanel] = useState<Window | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const mounted = useRef(false);
+  const opening = useRef(false);
+  const child = useRef<Window | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    const cleanup = () => {
+      child.current?.close();
+      child.current = null;
+    };
+    window.addEventListener('pagehide', cleanup);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('pagehide', cleanup);
+      cleanup();
+    };
+  }, []);
+
+  if (control === 'verifyPair' || control === 'pickRecord') {
+    const choices: Pair[] = control === 'verifyPair'
+      ? [['Yes, Aadhaar and PAN', 'हाँ'], ['No', 'नहीं']]
+      : [['Correct PAN', 'पैन ठीक करें'], ['Correct Aadhaar', 'आधार ठीक करें']];
+    return <div className="turn-actions-row">{choices.map(option =>
+      <button key={option[0]} type="button" className="thread-action-btn"
+        disabled={busy} onClick={() => reply(option[lang])}>{option[lang]}</button>)}</div>;
+  }
+
+  const guide = guides[control];
+  const step = guide.steps[index]!;
+  const last = index === guide.steps.length - 1;
+  const returnToChat = () => {
+    child.current?.close();
+    child.current = null;
+    setPanel(null);
+  };
+
+  async function detach() {
+    if (opening.current || child.current) return;
+    opening.current = true;
+    setBlocked(false);
+    try {
+      // Request only a small window for our own instructions, never a handle to the portal.
+      const pip = (window as Window & { documentPictureInPicture?: PictureWindow }).documentPictureInPicture;
+      const win = pip
+        ? await pip.requestWindow({ width: 390, height: 490 })
+        : window.open('', '_blank', 'popup=yes,width=390,height=510,resizable=yes,scrollbars=yes');
+      if (!win) throw new Error('WINDOW_UNAVAILABLE');
+      if (!mounted.current) { win.close(); return; }
+      child.current = win;
+      win.document.title = 'Navi AI';
+      win.document.documentElement.lang = hi ? 'hi' : 'en';
+      for (const node of document.querySelectorAll('link[rel="stylesheet"],style')) {
+        win.document.head.append(node.cloneNode(true));
+      }
+      win.addEventListener('pagehide', () => {
+        if (child.current === win) {
+          child.current = null;
+          if (mounted.current) setPanel(null);
+        }
+      }, { once: true });
+      setPanel(win);
+    } catch {
+      child.current?.close();
+      child.current = null;
+      if (mounted.current) setBlocked(true);
+    } finally {
+      opening.current = false;
+    }
+  }
+
+  if (closed) return <button type="button" className="thread-action-btn"
+    onClick={() => { setIndex(0); setClosed(false); }}>{hi ? 'गाइड फिर खोलें' : 'Reopen guide'}</button>;
+
+  const content = (
+    <section className="filing-guide" aria-label={guide.title[lang]} lang={hi ? 'hi' : 'en'}>
+      <strong>{guide.title[lang]}</strong>
+      <div aria-live="polite" aria-atomic="true">
+        <small>{hi ? 'चरण' : 'Step'} {index + 1} / {guide.steps.length}</small>
+        <p>{step[lang]}</p>
+      </div>
+      <a target="_blank" rel="noopener noreferrer" href={guide.url}>{guide.link[lang]}</a>
+      <div className="filing-buttons">
+        {index > 0 && <button type="button" onClick={() => setIndex(index - 1)}>{hi ? 'पीछे' : 'Back'}</button>}
+        {!last && <button type="button" className="filing-next" onClick={() => setIndex(index + 1)}>
+          {hi ? 'अगला चरण' : 'Next step'}</button>}
+        {panel
+          ? <button type="button" onClick={returnToChat}>{hi ? 'चैट में लौटें' : 'Return to chat'}</button>
+          : <button type="button" onClick={() => void detach()}>{hi ? 'गाइड अलग खोलें' : 'Pop out guide'}</button>}
+        <button type="button" onClick={() => { returnToChat(); setClosed(true); }}>
+          {hi ? 'गाइड बंद करें' : 'End guide'}</button>
+      </div>
+      <small>{hi ? 'आप चरण बदलते हैं। Navi आधिकारिक साइट को देख या नियंत्रित नहीं कर सकती।'
+        : 'You advance the steps. Navi cannot see or control the official site.'}</small>
+      {blocked && <p role="status">{hi ? 'यहाँ गाइड खुली रखें और पोर्टल अलग टैब में खोलें।'
+        : 'Keep the guide here and open the portal in another tab.'}</p>}
+    </section>
+  );
+  return panel ? <>
+    {createPortal(content, panel.document.body)}
+    <button type="button" className="thread-action-btn" onClick={returnToChat}>
+      {hi ? 'गाइड यहाँ वापस लाएँ' : 'Bring guide back here'}</button>
+  </> : content;
+}

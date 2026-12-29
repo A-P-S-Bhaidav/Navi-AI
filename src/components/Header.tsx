@@ -100,17 +100,27 @@ export function Header() {
             <label htmlFor={voiceSelectId} className="voice-pref-label">
               {isHi ? 'आवाज़ उत्तर' : 'Voice replies'}
             </label>
-            <select
-              id={voiceSelectId}
-              aria-label="Voice replies"
-              className={`voice-pref-select ${voicePreference === 'on' ? 'voice-pref-select-on' : ''}`}
-              value={voicePreference}
-              onChange={(e) => setVoicePreference(e.target.value as VoiceReplyPreference)}
-            >
-              <option value="auto">{isHi ? 'ऑटो' : 'Auto'}</option>
-              <option value="on">{isHi ? 'चालू' : 'On'}</option>
-              <option value="off">{isHi ? 'बंद' : 'Off'}</option>
-            </select>
+            <span className={`voice-pref-box ${voicePreference === 'on' ? 'voice-pref-select-on' : ''}`}>
+              <span className="voice-pref-content" aria-hidden="true">
+                <span>{voicePreference === 'auto' ? (isHi ? 'ऑटो' : 'Auto')
+                  : voicePreference === 'on' ? (isHi ? 'चालू' : 'On') : (isHi ? 'बंद' : 'Off')}</span>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" focusable="false">
+                  <path d="M2 4L6 8L10 4" stroke="currentColor" strokeWidth="1.5"
+                    strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <select
+                id={voiceSelectId}
+                aria-label={isHi ? 'आवाज़ उत्तर' : 'Voice replies'}
+                className="voice-pref-select"
+                value={voicePreference}
+                onChange={(e) => setVoicePreference(e.target.value as VoiceReplyPreference)}
+              >
+                <option value="auto">{isHi ? 'ऑटो' : 'Auto'}</option>
+                <option value="on">{isHi ? 'चालू' : 'On'}</option>
+                <option value="off">{isHi ? 'बंद' : 'Off'}</option>
+              </select>
+            </span>
           </div>
 
           <details ref={moreDetailsRef} className="overflow-menu-details">
