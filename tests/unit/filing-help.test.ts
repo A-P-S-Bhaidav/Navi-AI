@@ -98,6 +98,7 @@ describe('General product filing guidance', () => {
     for (const phrase of [
       'My Aadhaar is right. Change PAN.',
       'PAN is wrong. Do it with me.',
+      'PAN has the wrong name.',
       'मेरे पैन में नाम गलत है। आधार सही है। आप जमा कर दोगे?',
       'PAN card has a typo, Aadhaar looks fine',
     ]) {

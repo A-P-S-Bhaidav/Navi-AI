@@ -138,7 +138,7 @@ function analyzePanAadhaarPolarity(rawText: string): {
       ) && !/\bnot\s+(?:right|correct)\b|\bgalat\b|गलत|नहीं/iu.test(cl));
 
     const isWrongPhrase =
-      /\b(?:is|has)\s+(?:wrong|incorrect|misspelled|mistake|error|bad)\b|\bhas\s+a?\s*(?:typo|mistake|misspelling|error)\b|\bgalat\s+hai\b|\bgalti\s+hai\b|\bmistake\b|गलत\s+है|गलती\s+है|त्रुटि/iu.test(
+      /\b(?:is|has|carries|shows)\s+(?:the\s+|my\s+|a\s+|an\s+)?(?:wrong|incorrect|misspelled|mistake|error|bad)\b|\bhas\s+(?:a\s+|an\s+|the\s+)?(?:typo|mistake|misspelling|error)\b|\bgalat\s+hai\b|\bgalti\s+hai\b|\bmistake\b|गलत\s+है|गलती\s+है|त्रुटि/iu.test(
         cl,
       );
 
