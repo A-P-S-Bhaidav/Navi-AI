@@ -762,6 +762,20 @@ export function WorkspaceView() {
                   onProgressChange={(stepIdx, isClosed) =>
                     void updateGuideProgress(stepIdx, isClosed)
                   }
+                  onSpeakStep={
+                    projection
+                      ? (stepIdx) =>
+                          void replayCurrentAudio({
+                            responseId: `resp_guide_${activeGuide.guideKey}_step_${stepIdx + 1}`,
+                            revision: projection.revision,
+                          })
+                      : undefined
+                  }
+                  isSpeakingStep={
+                    playbackState === 'playing' &&
+                    Boolean(playingResponseId?.startsWith(`resp_guide_${activeGuide.guideKey}_step_`))
+                  }
+                  onStopSpeaking={stopPlaybackImmediately}
                 />
               )}
 

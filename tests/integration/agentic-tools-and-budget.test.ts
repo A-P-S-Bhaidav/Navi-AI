@@ -133,7 +133,7 @@ describe('NAVI-REPAIR Sections 9 & 10 (R18, R19, R20, R21, R24) — Browser-Loca
     const cookie = extractCookie(sRes);
     const sData = (await sRes.json()) as { csrfToken: string };
 
-    // Confirming local metadata succeeds with 0 file bytes uploaded
+    // Confirming local metadata succeeds with 0 file bytes uploaded and 0 raw filenames stored
     const confirmRes = await postDocuments(
       new NextRequest(`${ORIGIN}/api/v1/documents`, {
         method: 'POST',
@@ -147,7 +147,6 @@ describe('NAVI-REPAIR Sections 9 & 10 (R18, R19, R20, R21, R24) — Browser-Loca
         body: JSON.stringify({
           action: 'register_confirmed_local_fact',
           documentId: candA.documentId,
-          fileName: candA.fileName,
           documentKind: candA.documentKind,
           issueDate: candA.issueDate,
           dobPresent: candA.dobPresent,
@@ -177,6 +176,118 @@ describe('NAVI-REPAIR Sections 9 & 10 (R18, R19, R20, R21, R24) — Browser-Loca
       }),
     );
     expect(noConsentRes.status).toBe(403);
+  });
+
+  it('ANTIGRAVITY-NEXT Section 6 Honest Local Reader Matrix: scan.png === school_certificate.png byte-equivalence, blurred paper, rotated certificate, text PDF vs scanned PDF, and nonexistent OCR resources', async () => {
+    const certImageBytes = createSyntheticScanPng({
+      lines: [
+        'SCHOOL COMPLETION CERTIFICATE',
+        'HOLDER NAME: Meera Devi',
+        'ISSUE DATE: 2021-06-15',
+      ],
+      scale: 5,
+    });
+
+    // 1. Header-only inspection (no OCR invoked): school_certificate.png MUST NOT infer kind or ownership from filename!
+    const blobGeneric = Object.assign(
+      new Blob([new Uint8Array(certImageBytes)], { type: 'image/png' }),
+      { name: 'scan.png' },
+    );
+    const blobMisleadingName = Object.assign(
+      new Blob([new Uint8Array(certImageBytes)], { type: 'image/png' }),
+      { name: 'school_certificate.png' },
+    );
+
+    const headerScan = await readDocumentLocallyInBrowser(blobGeneric);
+    const headerNamed = await readDocumentLocallyInBrowser(blobMisleadingName);
+
+    expect(headerScan.parsingMethod).toBe('browser_image_header_only');
+    expect(headerNamed.parsingMethod).toBe('browser_image_header_only');
+    expect(headerNamed.documentKind).toBe('unknown_document');
+    expect(headerScan.documentKind).toBe(headerNamed.documentKind);
+    expect(headerScan.ownership).toBe('unclear');
+    expect(headerNamed.ownership).toBe('unclear');
+    expect(headerScan.observedSummaryEn).toBe(headerNamed.observedSummaryEn);
+
+    // 2. Real offline Tesseract OCR on identical bytes -> both scan.png and school_certificate.png produce identical evidence!
+    const engTessDir = path.join(process.cwd(), 'node_modules', '@tesseract.js-data', 'eng', '4.0.0');
+    const ocrScan = await readDocumentLocallyInBrowser(blobGeneric, {
+      runLocalBrowserOcr: true,
+      lang: 'eng',
+      ocrWorkerOptions: { langPath: engTessDir, cacheMethod: 'none', gzip: true },
+    });
+    const ocrNamed = await readDocumentLocallyInBrowser(blobMisleadingName, {
+      runLocalBrowserOcr: true,
+      lang: 'eng',
+      ocrWorkerOptions: { langPath: engTessDir, cacheMethod: 'none', gzip: true },
+    });
+    expect(ocrScan.parsingMethod).toBe('browser_local_ocr');
+    expect(ocrNamed.parsingMethod).toBe('browser_local_ocr');
+    expect(ocrScan.documentKind).toBe('school_completion_certificate');
+    expect(ocrNamed.documentKind).toBe(ocrScan.documentKind);
+    expect(ocrNamed.issueDate).toBe(ocrScan.issueDate);
+    expect(ocrNamed.holderNameMasked).toBe(ocrScan.holderNameMasked);
+    expect(ocrNamed.ownership).toBe('unclear');
+
+    // 3. Blurred low-contrast paper -> detected honestly on device, never misattributed!
+    const blurredPng = createSyntheticScanPng({
+      lines: ['SCHOOL COMPLETION CERTIFICATE', 'ISSUE DATE: 2021-06-15'],
+      scale: 4,
+      lowContrastBlur: true,
+    });
+    const blurredRes = await readDocumentLocallyInBrowser(
+      Object.assign(new Blob([new Uint8Array(blurredPng)], { type: 'image/png' }), {
+        name: 'school_certificate.png',
+      }),
+    );
+    expect(blurredRes.parsingMethod).toBe('browser_local_ocr_unreadable');
+    expect(blurredRes.documentKind).toBe('unknown_document');
+    expect(blurredRes.qualityWarnings.join(' ')).toMatch(/contrast is very low or blurry/i);
+
+    // 4. Rotated Hindi / sideways certificate scan -> detects rotation warning & preserves uncertainty
+    const rotatedPng = createSyntheticScanPng({
+      lines: ['MATRICULATION CERTIFICATE', 'DATE OF BIRTH: 2001-03-10'],
+      scale: 4,
+      rotateDegrees: 90,
+    });
+    const rotatedRes = await readDocumentLocallyInBrowser(
+      Object.assign(new Blob([new Uint8Array(rotatedPng)], { type: 'image/png' }), {
+        name: 'hindi_certificate_rotated.png',
+      }),
+      { lang: 'hin' },
+    );
+    expect(rotatedRes.documentKind).toBe('unknown_document');
+    expect(rotatedRes.qualityWarnings.join(' ')).toMatch(/rotated/i);
+
+    // 5. Text PDF vs Scanned PDF (image-only PDF without selectable text)
+    const scannedPdfBytes = await createSyntheticPdf([
+      { kind: 'scanned_png', pngBuffer: certImageBytes },
+    ]);
+    const scannedPdfRes = await readDocumentLocallyInBrowser(
+      Object.assign(new Blob([new Uint8Array(scannedPdfBytes)], { type: 'application/pdf' }), {
+        name: 'school_certificate.pdf',
+      }),
+    );
+    expect(scannedPdfRes.parsingMethod).toBe('browser_scanned_pdf');
+    expect(scannedPdfRes.documentKind).toBe('unknown_document');
+    expect(scannedPdfRes.observedSummaryEn).toMatch(/scanned PDF with no embedded text/i);
+
+    // 6. Nonexistent OCR resources -> catches failure, reports image_header_only + honest unavailable notice
+    const brokenOcrRes = await readDocumentLocallyInBrowser(blobMisleadingName, {
+      runLocalBrowserOcr: true,
+      lang: 'eng',
+      ocrWorkerOptions: {
+        langPath: path.join(tmpDir, 'nonexistent-tessdata-404'),
+        cacheMethod: 'none',
+        gzip: true,
+      },
+      customOcrRunner: async () => {
+        throw new Error('TESSDATA_RESOURCE_404');
+      },
+    });
+    expect(brokenOcrRes.parsingMethod).toBe('browser_image_header_only');
+    expect(brokenOcrRes.documentKind).toBe('unknown_document');
+    expect(brokenOcrRes.observedSummaryEn).toMatch(/OCR resources were unavailable/i);
   });
 
   it('Section 9 Exact Isolated Test (R20 & R21): River Library replacement sandbox (review, cancel=0 writes, edit invalidates old grant, submit once, double-click + timeout -> 1 recorded request -> status lookup -> practice receipt) AND Passport no-connector draft+handoff with 0 writes', async () => {

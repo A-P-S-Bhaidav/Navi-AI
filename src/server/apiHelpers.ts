@@ -13,6 +13,7 @@ import { DEMO_SIMULATED_CLIPS } from '@/providers/adapters';
 import { getActivePortalAssistanceManager } from '@/portal/portalAdapter';
 import { getActiveAgenticPortalRuntime } from '@/portal/agenticTools';
 import { buildEmptyGeneralWelcomeProjection } from './turnOrchestrator';
+import { GUIDE_STEP_SPEECH } from './filingHelp';
 import { getServerConfig, ConfigValidationError, type ServerConfig } from './config';
 import { resolveDeploymentCapabilities, type DeploymentCapabilities } from './policy';
 import {
@@ -127,6 +128,22 @@ export function registerPermittedResponse(
         : proj.conciseSpokenReplyEn,
     createdAtMs: Date.now(),
   };
+
+  // Register neutral, identifier-free spoken step prompts for any open self-paced guide at the current revision
+  const openGuide = record.chatThread?.activeGuide;
+  if (openGuide && !openGuide.closed) {
+    const steps = GUIDE_STEP_SPEECH[openGuide.guideKey];
+    steps.forEach((pair, idx) => {
+      record.permittedResponses[`resp_guide_${openGuide.guideKey}_step_${idx + 1}`] = {
+        revision: proj.revision,
+        textEn: pair[0],
+        textHi: pair[1],
+        conciseEn: pair[0],
+        conciseHi: pair[1],
+        createdAtMs: Date.now(),
+      };
+    });
+  }
   return proj;
 }
 

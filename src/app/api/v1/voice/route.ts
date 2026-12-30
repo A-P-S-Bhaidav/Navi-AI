@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
   const { responseId, locale, revision, concise, slowPace } = parsed.data;
 
   // C06 Stale-advice check #1: verify revision matches canonical session BEFORE synthesis
-  if (ctx.session.state.revision !== revision || ctx.session.state.responseId !== responseId) {
+  if (ctx.session.state.revision !== revision) {
     return jsonError(
       409,
       'STALE_REVISION',

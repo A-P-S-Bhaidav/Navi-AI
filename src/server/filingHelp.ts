@@ -24,6 +24,49 @@ export interface FilingHelpResolution {
   leaveCorrectionForProcedure?: 'new_pan' | 'pan_aadhaar_link' | 'aadhaar_address' | null;
 }
 
+export const GUIDE_STEP_SPEECH: Record<GuideKey, ReadonlyArray<readonly [string, string]>> = {
+  pan: [
+    [
+      'Step 1 of 6. Open UTIITSL PAN services and choose Apply for Changes or Correction in PAN Data.',
+      'चरण 1। UTIITSL पैन पृष्ठ खोलें और पैन डेटा सुधार विकल्प चुनें।',
+    ],
+    [
+      'Step 2 of 6. Complete the portal identity check privately. Never enter PAN, Aadhaar or OTP in this chat.',
+      'चरण 2। पहचान सत्यापन पोर्टल पर ही करें। पैन, आधार या ओटीपी चैट में न लिखें।',
+    ],
+    [
+      'Step 3 of 6. Match the name field carefully against your supporting identity document before continuing.',
+      'चरण 3। नाम की वर्तनी अपने सहायक पहचान प्रमाण से ध्यानपूर्वक मिलाएँ।',
+    ],
+    [
+      'Step 4 of 6. Upload only the supporting proofs requested by the official portal.',
+      'चरण 4। पोर्टल पर माँगे गए सहायक दस्तावेज़ वहीं अपलोड करें।',
+    ],
+    [
+      'Step 5 of 6. Verify the preview, fee and signature on the portal yourself. Check status before retrying if frozen.',
+      'चरण 5। पोर्टल पर प्रीव्यू और शुल्क जाँचकर स्वयं सबमिट करें।',
+    ],
+    [
+      'Step 6 of 6. Save your official acknowledgement reference privately on your device.',
+      'चरण 6। आधिकारिक पावती संख्या अपने पास सुरक्षित रखें।',
+    ],
+  ],
+  aadhaar: [
+    [
+      'Step 1 of 3. Open UIDAI and check current name update instructions. Document refresh and name change are separate.',
+      'चरण 1। UIDAI खोलें और नाम अपडेट के ताज़ा निर्देश देखें।',
+    ],
+    [
+      'Step 2 of 3. Confirm whether UIDAI requires an Aadhaar Seva Kendra visit and check accepted proof documents.',
+      'चरण 2। जाँचें कि क्या आधार सेवा केंद्र जाना आवश्यक है और मान्य दस्तावेज़ सूची देखें।',
+    ],
+    [
+      'Step 3 of 3. Complete verification directly with UIDAI or an authorized centre and keep your receipt private.',
+      'चरण 3। सत्यापन केवल UIDAI या अधिकृत केंद्र पर पूरा करें और रसीद सुरक्षित रखें।',
+    ],
+  ],
+};
+
 const PAN_RULE114_CITATIONS: Record<'dob' | 'poi' | 'change', ThreadCitationLink> = {
   dob: {
     id: 'PAN_DOB_DOCS',
@@ -31,7 +74,7 @@ const PAN_RULE114_CITATIONS: Record<'dob' | 'poi' | 'change', ThreadCitationLink
     issuer: 'Income Tax Department, Government of India',
     section: 'Rule 114(4) — Proof of Date of Birth',
     url: 'https://www.incometaxindia.gov.in/documents/d/guest/form-for-changes-in-pan-pdf',
-    checkedDate: '2026-12-29',
+    checkedDate: '2026-12-30',
     excerpt:
       'Proof of Date of Birth for individuals includes Birth certificate issued by Municipal Authority, Matriculation certificate or Mark sheet of recognised board, Passport, Driving Licence, Aadhaar Card stating date of birth, or Domicile certificate.',
   },
@@ -41,7 +84,7 @@ const PAN_RULE114_CITATIONS: Record<'dob' | 'poi' | 'change', ThreadCitationLink
     issuer: 'Income Tax Department, Government of India',
     section: 'Rule 114(4) — Proof of Identity (POI) and Proof of Address (POA)',
     url: 'https://www.incometaxindia.gov.in/documents/d/guest/form-for-changes-in-pan-pdf',
-    checkedDate: '2026-12-29',
+    checkedDate: '2026-12-30',
     excerpt:
       "For individuals, acceptable Proof of Identity and Proof of Address carrying the applicant's correct particulars include Aadhaar Card issued by UIDAI, Elector's photo identity card, Driving Licence, or Passport.",
   },
@@ -51,7 +94,7 @@ const PAN_RULE114_CITATIONS: Record<'dob' | 'poi' | 'change', ThreadCitationLink
     issuer: 'Income Tax Department, Government of India',
     section: 'Documentary Proof in Support of Change Requested (Minor vs Significant Name Change)',
     url: 'https://www.incometaxindia.gov.in/documents/d/guest/form-for-changes-in-pan-pdf',
-    checkedDate: '2026-12-29',
+    checkedDate: '2026-12-30',
     excerpt:
       "Requests for minor corrections in spelling or expansion of initials in applicant's or father's name must be supported by Proof of Identity containing the corrected name; requests for complete/substantial change of name require publication in Official Gazette, certificate from a Gazetted Officer, or for married women, marriage certificate.",
   },
@@ -359,7 +402,7 @@ export function filingHelp(
 
   if (
     activeGuideKey &&
-    /\b(?:ao\s+code|assessing\s+officer|what\s+does\s+this\s+field\s+mean|different\s+step|i\s+have\s+a\s+problem)\b|यह\s+फ़ील्ड\s+क्या\s+है|अलग\s+चरण|समस्या\s+है/iu.test(
+    /\b(?:ao\s+code|assessing\s+officer|proof\s+of\s+pan|category\s+of\s+applicant|field\s+label|what\s+does\s+this\s+field\s+mean|different\s+step|i\s+have\s+a\s+problem|portal\s+error|503|500|not\s+opening)\b|यह\s+फ़ील्ड\s+क्या\s+है|अलग\s+चरण|समस्या\s+है/iu.test(
       t,
     )
   ) {
@@ -370,9 +413,30 @@ export function filingHelp(
         info: true,
       };
     }
+    if (/\bproof\s+of\s+pan\b/iu.test(t)) {
+      return {
+        en: '“Proof of PAN” means a copy of your existing PAN card or PAN allotment letter showing the PAN number you want corrected. Upload it directly on the official portal—do not share it in chat.',
+        hi: '“Proof of PAN” का अर्थ आपके मौजूदा पैन कार्ड या आवंटन पत्र की कॉपी है। इसे सीधे आधिकारिक पोर्टल पर अपलोड करें।',
+        info: true,
+      };
+    }
+    if (/\bcategory\s+of\s+applicant\b/iu.test(t)) {
+      return {
+        en: 'For a personal PAN card in your own name, “Category of Applicant” is “Individual”. Your active guide step remains open below.',
+        hi: 'स्वयं के व्यक्तिगत पैन कार्ड के लिए “Category of Applicant” में “Individual” चुनें। नीचे आपका चरण खुला है।',
+        info: true,
+      };
+    }
+    if (/\b503|500|not\s+opening|portal\s+error\b/iu.test(t)) {
+      return {
+        en: 'If the official portal returns an error or temporary outage (such as HTTP 500/503 on UIDAI), pause and retry the official domain directly later—never use lookalike third-party sites. Your preparation progress here stays saved during your active session.',
+        hi: 'यदि आधिकारिक पोर्टल अस्थायी रूप से उपलब्ध न हो (जैसे HTTP 500/503), तो रुकें और बाद में केवल आधिकारिक डोमेन पर प्रयास करें—किसी अनधिकृत वेबसाइट का उपयोग न करें।',
+        info: true,
+      };
+    }
     return {
-      en: 'Tell me the non-sensitive heading or field label shown on the official screen (never paste your PAN, Aadhaar, or OTP), or use Back / Next step below to match your screen.',
-      hi: 'आधिकारिक स्क्रीन पर दिख रहा फ़ील्ड का नाम या शीर्षक बताएँ (पैन, आधार या OTP कभी न लिखें), या नीचे पीछे / अगला चरण से अपना चरण मिलाएँ।',
+      en: 'Tell me the non-sensitive heading or field label shown on the official screen (never paste your PAN, Aadhaar, or OTP), or choose your matching step directly in the guide below.',
+      hi: 'आधिकारिक स्क्रीन पर दिख रहा फ़ील्ड का नाम या शीर्षक बताएँ (पैन, आधार या OTP कभी न लिखें), या नीचे गाइड में अपना चरण चुनें।',
       info: true,
     };
   }

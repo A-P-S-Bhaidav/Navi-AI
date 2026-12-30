@@ -7,7 +7,7 @@ import type { GuideControl, GuideKey } from '@/server/filingHelp';
 type Pair = readonly [string, string];
 type Guide = { title: Pair; url: string; link: Pair; steps: readonly Pair[] };
 
-// Only these public entry links are available. The companion never inspects the other tab.
+// Only these verified public entry links are available. The companion never inspects an unconnected tab.
 const guides: Record<GuideKey, Guide> = {
   pan: {
     title: ['PAN name correction', 'पैन में नाम सुधार'],
@@ -43,6 +43,8 @@ const guides: Record<GuideKey, Guide> = {
   },
 };
 
+type HelperSubMode = 'none' | 'pick_step' | 'ask_field' | 'report_problem';
+
 type Props = {
   control: GuideControl;
   hi: boolean;
@@ -51,6 +53,9 @@ type Props = {
   initialStepIndex?: number;
   initialClosed?: boolean;
   onProgressChange?: (stepIndex: number, closed: boolean) => void;
+  onSpeakStep?: (stepIndex: number) => void;
+  isSpeakingStep?: boolean;
+  onStopSpeaking?: () => void;
 };
 type PictureWindow = { requestWindow: (options: { width: number; height: number }) => Promise<Window> };
 
@@ -62,12 +67,17 @@ export function FilingGuide({
   initialStepIndex = 0,
   initialClosed = false,
   onProgressChange,
+  onSpeakStep,
+  isSpeakingStep = false,
+  onStopSpeaking,
 }: Props) {
   const lang = hi ? 1 : 0;
   const [index, setIndex] = useState(initialStepIndex);
   const [panel, setPanel] = useState<Window | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [closed, setClosed] = useState(initialClosed);
+  const [helperMode, setHelperMode] = useState<HelperSubMode>('none');
+  const [helperInput, setHelperInput] = useState('');
   const mounted = useRef(false);
   const opening = useRef(false);
   const child = useRef<Window | null>(null);
@@ -151,7 +161,23 @@ export function FilingGuide({
   const commitProgress = (nextStep: number, nextClosed: boolean) => {
     setIndex(nextStep);
     setClosed(nextClosed);
+    setHelperMode('none');
     onProgressChange?.(nextStep, nextClosed);
+  };
+
+  const submitHelperPrompt = () => {
+    const clean = helperInput.trim();
+    if (!clean || busy) return;
+    const prefix =
+      helperMode === 'ask_field'
+        ? hi
+          ? 'यह फ़ील्ड क्या है: '
+          : 'What does this field mean: '
+        : hi
+          ? 'मुझे इस चरण पर समस्या है: '
+          : 'I have a problem on this step: ';
+    setHelperInput('');
+    reply(`${prefix}${clean}`);
   };
 
   async function detach() {
@@ -191,24 +217,179 @@ export function FilingGuide({
   if (closed) return <button type="button" className="thread-action-btn"
     onClick={() => commitProgress(0, false)}>{hi ? 'गाइड फिर खोलें' : 'Reopen guide'}</button>;
 
+  // Contextual user-led fallback choices: NEVER show all 4 ("I'm on a different step", "What does this field mean?", "I have a problem", "Resume") at once!
+  const showFieldChoice = helperMode === 'none' && safeIndex <= 2;
+  const showDifferentStepChoice = helperMode === 'none';
+  const showProblemChoice = helperMode === 'none' && safeIndex >= 1;
+
   const content = (
     <section className="filing-guide" aria-label={guide.title[lang]} lang={hi ? 'hi' : 'en'}>
-      <strong>{guide.title[lang]}</strong>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <strong>{guide.title[lang]}</strong>
+        {onSpeakStep && (
+          <button
+            type="button"
+            className="inline-link-btn"
+            style={{ minBlockSize: '2.25rem' }}
+            data-testid="guide-speak-step-btn"
+            onClick={() => (isSpeakingStep ? onStopSpeaking?.() : onSpeakStep(safeIndex))}
+          >
+            {isSpeakingStep
+              ? hi
+                ? 'रोकें'
+                : 'Stop'
+              : hi
+                ? 'यह चरण सुनें'
+                : 'Listen to step'}
+          </button>
+        )}
+      </div>
+
       <div aria-live="polite" aria-atomic="true">
         <small>{hi ? 'चरण' : 'Step'} {safeIndex + 1} / {guide.steps.length}</small>
         <p>{step[lang]}</p>
       </div>
       <a target="_blank" rel="noopener noreferrer" href={guide.url}>{guide.link[lang]}</a>
-      <div className="filing-buttons">
-        {safeIndex > 0 && <button type="button" onClick={() => commitProgress(safeIndex - 1, false)}>{hi ? 'पीछे' : 'Back'}</button>}
-        {!last && <button type="button" className="filing-next" onClick={() => commitProgress(safeIndex + 1, false)}>
-          {hi ? 'अगला चरण' : 'Next step'}</button>}
-        {panel
-          ? <button type="button" onClick={returnToChat}>{hi ? 'चैट में लौटें' : 'Return to chat'}</button>
-          : <button type="button" onClick={() => void detach()}>{hi ? 'गाइड अलग खोलें' : 'Pop out guide'}</button>}
-        <button type="button" onClick={() => { returnToChat(); commitProgress(safeIndex, true); }}>
-          {hi ? 'गाइड बंद करें' : 'End guide'}</button>
-      </div>
+
+      {helperMode === 'none' ? (
+        <>
+          <div className="filing-buttons">
+            {safeIndex > 0 && <button type="button" onClick={() => commitProgress(safeIndex - 1, false)}>{hi ? 'पीछे' : 'Back'}</button>}
+            {!last && <button type="button" className="filing-next" onClick={() => commitProgress(safeIndex + 1, false)}>
+              {hi ? 'अगला चरण' : 'Next step'}</button>}
+            {panel
+              ? <button type="button" onClick={returnToChat}>{hi ? 'चैट में लौटें' : 'Return to chat'}</button>
+              : <button type="button" onClick={() => void detach()}>{hi ? 'गाइड अलग खोलें' : 'Pop out guide'}</button>}
+            <button type="button" onClick={() => { returnToChat(); commitProgress(safeIndex, true); }}>
+              {hi ? 'गाइड बंद करें' : 'End guide'}</button>
+          </div>
+
+          <div
+            data-testid="guide-contextual-choices"
+            style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}
+          >
+            {showDifferentStepChoice && (
+              <button
+                type="button"
+                className="inline-link-btn"
+                onClick={() => setHelperMode('pick_step')}
+              >
+                {hi ? 'मैं किसी अलग चरण पर हूँ' : 'I’m on a different step'}
+              </button>
+            )}
+            {showFieldChoice && (
+              <button
+                type="button"
+                className="inline-link-btn"
+                onClick={() => setHelperMode('ask_field')}
+              >
+                {hi ? 'इस फ़ील्ड का क्या मतलब है?' : 'What does this field mean?'}
+              </button>
+            )}
+            {showProblemChoice && (
+              <button
+                type="button"
+                className="inline-link-btn"
+                onClick={() => setHelperMode('report_problem')}
+              >
+                {hi ? 'मुझे समस्या आ रही है' : 'I have a problem'}
+              </button>
+            )}
+          </div>
+        </>
+      ) : helperMode === 'pick_step' ? (
+        <div
+          data-testid="guide-step-picker"
+          style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px solid var(--ink-border)' }}
+        >
+          <small style={{ fontWeight: 600 }}>
+            {hi ? 'आधिकारिक स्क्रीन से मेल खाता चरण चुनें:' : 'Select the step matching your screen:'}
+          </small>
+          <div className="filing-buttons">
+            {guide.steps.map((_, sIdx) => (
+              <button
+                key={sIdx}
+                type="button"
+                onClick={() => commitProgress(sIdx, false)}
+              >
+                {hi ? `चरण ${sIdx + 1}` : `Step ${sIdx + 1}`}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="filing-next"
+              onClick={() => setHelperMode('none')}
+            >
+              {hi ? 'वापस जारी रखें' : 'Resume'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div
+          data-testid="guide-inline-helper-box"
+          style={{
+            marginTop: '0.75rem',
+            paddingTop: '0.65rem',
+            borderTop: '1px solid var(--ink-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem',
+          }}
+        >
+          <label style={{ fontSize: '0.86rem', fontWeight: 600 }}>
+            {helperMode === 'ask_field'
+              ? hi
+                ? 'फ़ील्ड का शीर्षक लिखें (पैन, आधार या OTP कभी न लिखें):'
+                : 'Share the non-sensitive field label (never paste PAN, Aadhaar or OTP):'
+              : hi
+                ? 'स्क्रीन पर दिख रही समस्या या संदेश लिखें (निजी संख्या न लिखें):'
+                : 'Describe what went wrong on the screen (keep IDs and tokens private):'}
+          </label>
+          <input
+            type="text"
+            value={helperInput}
+            onChange={(e) => setHelperInput(e.target.value)}
+            placeholder={
+              helperMode === 'ask_field'
+                ? hi
+                  ? 'जैसे: AO Code या Category of Applicant'
+                  : 'e.g., AO Code or Proof of PAN'
+                : hi
+                  ? 'जैसे: साइट खुल नहीं रही या फ़्रीज़ हो गई'
+                  : 'e.g., Portal returned 503 or froze'
+            }
+            style={{
+              width: '100%',
+              minBlockSize: '2.75rem',
+              padding: '0.45rem 0.65rem',
+              border: '1px solid var(--ink)',
+              borderRadius: '0.4rem',
+              font: 'inherit',
+              background: '#FFFFFF',
+            }}
+          />
+          <div className="filing-buttons" style={{ margin: 0 }}>
+            <button
+              type="button"
+              disabled={busy || !helperInput.trim()}
+              onClick={submitHelperPrompt}
+            >
+              {hi ? 'चैट में पूछें' : 'Ask in chat'}
+            </button>
+            <button
+              type="button"
+              className="filing-next"
+              onClick={() => {
+                setHelperMode('none');
+                setHelperInput('');
+              }}
+            >
+              {hi ? 'वापस जारी रखें' : 'Resume'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <small>{hi ? 'आप चरण बदलते हैं। Navi आधिकारिक साइट को देख या नियंत्रित नहीं कर सकती।'
         : 'You advance the steps. Navi cannot see or control the official site.'}</small>
       {blocked && <p role="status">{hi ? 'यहाँ गाइड खुली रखें और पोर्टल अलग टैब में खोलें।'

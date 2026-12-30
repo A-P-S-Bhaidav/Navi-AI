@@ -133,15 +133,70 @@ export function DocumentReviewSheet() {
       issueDate: dateDraft.trim(),
       billingPeriod: periodDraft.trim(),
       ownerChoice,
+      lifecycleStatus: 'selected_for_form',
     });
     await confirmDocumentIntoCase(
       kindDraft,
       dateDraft.trim() || null,
       ownerChoice,
       current.doc.documentId,
-      current.doc.fileName,
+      undefined,
       allDiscrepancies.length > 0,
     );
+  };
+
+  const handleMarkNotSure = async () => {
+    if (!current) return;
+    setKindDraft('unknown_document');
+    setOwnerChoice('unclear');
+    await correctDocumentField(current.doc.documentId, current.cand.candidateId, {
+      documentKind: 'unknown_document',
+      issueDate: dateDraft.trim(),
+      billingPeriod: periodDraft.trim(),
+      ownerChoice: 'unclear',
+    });
+    await confirmDocumentIntoCase(
+      'unknown_document',
+      dateDraft.trim() || null,
+      'unclear',
+      current.doc.documentId,
+      undefined,
+      allDiscrepancies.length > 0,
+    );
+  };
+
+  const handleWrongDocument = async () => {
+    if (!current) return;
+    await removeReviewedDocument(current.doc.documentId);
+  };
+
+  const renderReaderAttribution = (
+    method: NonNullable<typeof current>['cand']['parsingMethod'],
+  ): string => {
+    switch (method) {
+      case 'digital_pdf_text':
+        return isHi
+          ? 'इसी डिवाइस पर PDF का टेक्स्ट पढ़ा गया'
+          : 'Embedded PDF text read on this device';
+      case 'scanned_pdf_no_text':
+        return isHi
+          ? 'स्कैन PDF देखी गई (चयन योग्य टेक्स्ट नहीं)'
+          : 'Scanned PDF observed (no embedded text)';
+      case 'local_tesseract_ocr':
+        return isHi
+          ? 'इसी डिवाइस पर ऑफ़लाइन OCR से टेक्स्ट पढ़ा गया'
+          : 'On-device OCR read image text';
+      case 'image_ocr_unreadable':
+        return isHi
+          ? 'फ़ोटो जाँची गई — अक्षर स्पष्ट नहीं (स्वयं पुष्टि करें)'
+          : 'Image checked — text unclear (manual help needed)';
+      case 'image_header_only':
+        return isHi
+          ? 'केवल फ़ाइल प्रकार व आकार जाँचा गया (कोई OCR नहीं चला)'
+          : 'File type & dimensions checked only (no OCR ran)';
+      case 'consented_remote_page':
+        return isHi ? 'सहमति से पृष्ठ जाँच' : 'Consented page check';
+    }
   };
 
   return (
@@ -299,7 +354,7 @@ export function DocumentReviewSheet() {
               background: '#FFFFFF',
             }}
           >
-            {/* Scoped locator & extraction method */}
+            {/* Scoped locator, honest reader attribution & lifecycle state */}
             <div
               style={{
                 fontSize: '0.8125rem',
@@ -316,23 +371,32 @@ export function DocumentReviewSheet() {
                       current.cand.pageEnd > current.cand.pageStart
                         ? `–${current.cand.pageEnd}`
                         : ''
-                    }`
+                    } · `
                   : `Page ${current.cand.pageStart}${
                       current.cand.pageEnd > current.cand.pageStart
                         ? `–${current.cand.pageEnd}`
                         : ''
-                    }`}
+                    } · `}
+                <strong data-testid="doc-lifecycle-badge">
+                  {current.cand.lifecycleStatus === 'selected_for_form'
+                    ? isHi
+                      ? 'इस आवेदन की तैयारी हेतु चयनित (प्राधिकरण को नहीं भेजा गया)'
+                      : 'Selected for this form (not received by authority)'
+                    : isHi
+                      ? 'केवल इसी डिवाइस पर जाँचा गया'
+                      : 'Reviewed on this device'}
+                </strong>
               </span>
-              <span>
-                {current.cand.parsingMethod === 'digital_pdf_text'
-                  ? isHi
-                    ? 'स्थानीय डिजिटल PDF टेक्स्ट'
-                    : 'Local digital PDF text'
-                  : isHi
-                    ? 'स्थानीय ऑफ़लाइन OCR'
-                    : 'Local offline OCR'}
+              <span data-testid="doc-reader-attribution">
+                {renderReaderAttribution(current.cand.parsingMethod)}
               </span>
             </div>
+
+            {(current.cand.observedSummaryEn || current.cand.observedSummaryHi) && (
+              <p style={{ fontSize: '0.86rem', margin: 0, color: 'var(--ink)' }} data-testid="doc-observed-summary">
+                {isHi ? current.cand.observedSummaryHi : current.cand.observedSummaryEn}
+              </p>
+            )}
 
             {/* UX11 Unclear scan / retake warning */}
             {(current.cand.extractionQuality === 'needs_retake_or_manual' ||
@@ -485,14 +549,35 @@ export function DocumentReviewSheet() {
           </button>
 
           {current && (
-            <button
-              type="button"
-              className="btn-signal"
-              style={{ minInlineSize: '12rem', minBlockSize: '3rem' }}
-              onClick={() => void handleConfirmCurrent()}
-            >
-              {isHi ? 'इन विवरणों की पुष्टि करें' : 'Confirm these details'}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn-outline-ink"
+                style={{ width: 'auto' }}
+                data-testid="doc-wrong-document-btn"
+                onClick={() => void handleWrongDocument()}
+              >
+                {isHi ? 'गलत कागज़ चुना गया' : 'Wrong document'}
+              </button>
+              <button
+                type="button"
+                className="btn-outline-ink"
+                style={{ width: 'auto' }}
+                data-testid="doc-not-sure-btn"
+                onClick={() => void handleMarkNotSure()}
+              >
+                {isHi ? 'निश्चित नहीं (Not sure)' : 'Not sure'}
+              </button>
+              <button
+                type="button"
+                className="btn-signal"
+                style={{ minInlineSize: '12rem', minBlockSize: '3rem' }}
+                data-testid="doc-confirm-details-btn"
+                onClick={() => void handleConfirmCurrent()}
+              >
+                {isHi ? 'इन विवरणों की पुष्टि करें' : 'Confirm these details'}
+              </button>
+            </>
           )}
         </div>
       </div>

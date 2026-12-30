@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createSyntheticScanPng } from '../../src/documents/syntheticFixtures';
 
 test('a misspelling and filing request lead to a user-controlled guide', async ({ page }) => {
   await page.goto('/');
@@ -170,4 +171,79 @@ test('passport evidence using PAN and filing without connector keeps PAN as evid
   await expect(page.getByTestId('private-preparation-draft')).toContainText(
     'Private Preparation Draft',
   );
+});
+
+test('contextual unconnected guide choices never appear all at once and local document review reports honest non-OCR attribution without filename bias', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 880 });
+  await page.goto('/');
+  const send = async (text: string) => {
+    await page.locator('textarea.composer-textarea').fill(text);
+    await page.locator('button.composer-send-btn').click();
+  };
+
+  await send('My Aadhaar is right. Change PAN.');
+  const card = page.locator('.filing-guide');
+  await expect(card).toContainText('Step 1 / 6');
+
+  // Step 1 shows contextual choices ("I'm on a different step", "What does this field mean?") — NEVER all 4 at once!
+  const choicesRow = card.getByTestId('guide-contextual-choices');
+  await expect(choicesRow).toContainText('different step');
+  await expect(choicesRow).toContainText('What does this field mean?');
+  await expect(choicesRow).not.toContainText('I have a problem');
+  await expect(card).not.toContainText('Resume');
+
+  // Jump directly to Step 4 via "I'm on a different step"
+  await choicesRow.getByRole('button', { name: /different step/i }).click();
+  await expect(card.getByTestId('guide-step-picker')).toContainText('Resume');
+  await card.getByTestId('guide-step-picker').getByRole('button', { name: 'Step 4' }).click();
+  await expect(card).toContainText('Step 4 / 6');
+
+  // On Step 4, "I have a problem" is shown contextually; clicking it reveals inline input + "Resume"
+  await expect(card.getByTestId('guide-contextual-choices')).toContainText('I have a problem');
+  await card
+    .getByTestId('guide-contextual-choices')
+    .getByRole('button', { name: 'I have a problem' })
+    .click();
+  await expect(card.getByTestId('guide-inline-helper-box')).toContainText('Resume');
+  await card
+    .getByTestId('guide-inline-helper-box')
+    .getByRole('button', { name: 'Resume' })
+    .click();
+  await expect(card).toContainText('Step 4 / 6');
+
+  // Open local Document Review via More -> Review files and select a 1x1 PNG named "school_certificate.png"
+  await page.locator('details.overflow-menu-details summary').click();
+  await page.getByRole('menuitem', { name: 'Review files' }).click();
+  const docDialog = page.locator('dialog.doc-review-dialog');
+  await expect(docDialog).toBeVisible();
+
+  // High-contrast synthetic PNG named "school_certificate.png" — since OCR did not run, MUST report header/dimension check only (never "Local offline OCR") and "Unclassified paper" (zero filename bias)!
+  const sharpSyntheticPng = createSyntheticScanPng({
+    lines: ['SCHOOL COMPLETION CERTIFICATE', 'ISSUE DATE: 2021-06-15'],
+    scale: 4,
+  });
+  await docDialog.locator('input[type="file"]').setInputFiles({
+    name: 'school_certificate.png',
+    mimeType: 'image/png',
+    buffer: sharpSyntheticPng,
+  });
+
+  await expect(docDialog.getByTestId('doc-reader-attribution')).toContainText(
+    'File type & dimensions checked only (no OCR ran)',
+  );
+  await expect(docDialog.getByTestId('doc-reader-attribution')).not.toContainText(
+    'Local offline OCR',
+  );
+  await expect(docDialog.getByTestId('doc-lifecycle-badge')).toContainText(
+    'Reviewed on this device',
+  );
+  await expect(docDialog.locator('h2')).toContainText('Unclassified paper');
+  await expect(docDialog.getByTestId('doc-not-sure-btn')).toBeVisible();
+  await expect(docDialog.getByTestId('doc-wrong-document-btn')).toBeVisible();
+
+  // Clicking "Wrong document" removes the file cleanly
+  await docDialog.getByTestId('doc-wrong-document-btn').click();
+  await expect(docDialog.locator('h2')).toContainText('Check a document locally');
 });

@@ -2246,26 +2246,63 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
 
   const syncLocalBrowserDocsToUiState = useCallback((items: BrowserLocalDocumentCandidate[]) => {
     const warnings = compareBrowserDocumentsOnDevice(items);
+    const mapParsingMethod = (
+      m: BrowserLocalDocumentCandidate['parsingMethod'],
+    ): ExtractedDocumentCandidate['parsingMethod'] => {
+      switch (m) {
+        case 'browser_pdf_text':
+          return 'digital_pdf_text';
+        case 'browser_scanned_pdf':
+          return 'scanned_pdf_no_text';
+        case 'browser_local_ocr':
+          return 'local_tesseract_ocr';
+        case 'browser_local_ocr_unreadable':
+          return 'image_ocr_unreadable';
+        case 'browser_image_header_only':
+          return 'image_header_only';
+      }
+    };
+    const mapQuality = (
+      c: BrowserLocalDocumentCandidate,
+    ): ExtractedDocumentCandidate['extractionQuality'] => {
+      if (c.parsingMethod === 'browser_pdf_text' && c.qualityWarnings.length === 0) {
+        return 'high_digital';
+      }
+      if (c.parsingMethod === 'browser_local_ocr' && c.documentKind !== 'unknown_document') {
+        return 'local_ocr_usable';
+      }
+      return 'needs_retake_or_manual';
+    };
+
     const mapped: ClientReviewedDocument[] = items.map((c) => ({
       documentId: c.documentId,
-      fileName: c.fileName,
+      fileName: `Paper ${c.localDisplayIndex}`,
       mimeType: c.mimeType,
       pageCount: 1,
       processingLocation: 'on_device_browser_only',
       duplicateOfDocumentId: null,
-      digitalPagesParsed: c.mimeType === 'application/pdf' ? [1] : [],
-      ocrPagesProcessed: c.parsingMethod === 'browser_local_ocr' ? [1] : [],
-      failedPages: [],
+      digitalPagesParsed: c.parsingMethod === 'browser_pdf_text' ? [1] : [],
+      ocrPagesProcessed:
+        c.parsingMethod === 'browser_local_ocr' ||
+        c.parsingMethod === 'browser_local_ocr_unreadable'
+          ? [1]
+          : [],
+      failedPages:
+        c.parsingMethod === 'browser_scanned_pdf' ||
+        c.parsingMethod === 'browser_local_ocr_unreadable'
+          ? [1]
+          : [],
       paidCallsDispatched: 0,
       candidates: [
         {
           candidateId: c.candidateId,
           pageStart: 1,
           pageEnd: 1,
-          parsingMethod:
-            c.mimeType === 'application/pdf' ? 'digital_pdf_text' : 'local_tesseract_ocr',
-          extractionQuality:
-            c.qualityWarnings.length === 0 ? 'high_digital' : 'local_ocr_usable',
+          parsingMethod: mapParsingMethod(c.parsingMethod),
+          extractionQuality: mapQuality(c),
+          lifecycleStatus: c.lifecycleStatus,
+          observedSummaryEn: c.observedSummaryEn,
+          observedSummaryHi: c.observedSummaryHi,
           documentKind: c.documentKind,
           alternativeKinds: [],
           holderNameMasked: c.holderNameMasked,
@@ -2394,6 +2431,13 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
                   (overrides.documentKind as ClassifiedDocumentKind | undefined) ??
                   item.documentKind,
                 issueDate: overrides.issueDate || item.issueDate,
+                ownership:
+                  (overrides.ownerChoice as BrowserLocalDocumentCandidate['ownership'] | undefined) ??
+                  item.ownership,
+                lifecycleStatus:
+                  overrides.lifecycleStatus === 'selected_for_form'
+                    ? 'selected_for_form'
+                    : item.lifecycleStatus,
                 userConfirmed: true,
               }
             : item,
@@ -2434,9 +2478,10 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
       issueDate: string | null,
       ownerChoice: 'applicant' | 'other' | 'unclear',
       documentId?: string,
-      fileName?: string,
+      _ignoredFileName?: string,
       hasNameDiscrepancy?: boolean,
     ) => {
+      void _ignoredFileName;
       let token = csrfToken;
       if (!hasActiveSession || !token) {
         const created = await createNewServerSession();
@@ -2444,7 +2489,16 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         token = created.csrf;
       }
 
-      if (documentId && fileName) {
+      if (documentId) {
+        if (documentId.startsWith('local_doc_')) {
+          localBrowserDocsRef.current = localBrowserDocsRef.current.map((item) =>
+            item.documentId === documentId
+              ? { ...item, lifecycleStatus: 'selected_for_form', userConfirmed: true }
+              : item,
+          );
+          syncLocalBrowserDocsToUiState(localBrowserDocsRef.current);
+        }
+        // Never transmit raw original filename to server session or logs!
         await fetch('/api/v1/documents', {
           method: 'POST',
           headers: {
@@ -2454,10 +2508,9 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           body: JSON.stringify({
             action: 'register_confirmed_local_fact',
             documentId,
-            fileName,
             documentKind: docKind,
             issueDate,
-            ownership: ownerChoice === 'other' ? 'other' : 'applicant',
+            ownership: ownerChoice,
             hasNameDiscrepancy: Boolean(hasNameDiscrepancy),
           }),
         }).catch(() => {});
@@ -2476,20 +2529,20 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         aadhaar_card: 'Aadhaar card',
         library_partner_card: 'partner library card',
         signed_residence_note: 'signed residence note',
-        unknown_document: 'supporting document',
+        unknown_document: 'supporting document (type not sure yet)',
       };
       const ownerPhrase =
         ownerChoice === 'other'
           ? "in someone else's name"
           : ownerChoice === 'applicant'
             ? 'in my name'
-            : 'with unclear owner';
+            : 'with owner not yet confirmed';
       const datePhrase = issueDate ? ` dated ${issueDate}` : '';
-      const statement = `I have a ${labelMap[docKind]} ${ownerPhrase}${datePhrase}.`;
+      const statement = `I reviewed a ${labelMap[docKind]} on my device ${ownerPhrase}${datePhrase}.`;
       setDocSheetOpen(false);
       await submitTypedTurn(statement);
     },
-    [createNewServerSession, csrfToken, hasActiveSession, submitTypedTurn],
+    [createNewServerSession, csrfToken, hasActiveSession, submitTypedTurn, syncLocalBrowserDocsToUiState],
   );
 
   const removeReviewedDocument = useCallback(

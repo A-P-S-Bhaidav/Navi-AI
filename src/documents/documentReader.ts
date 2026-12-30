@@ -36,8 +36,17 @@ export interface ExtractedDocumentCandidate {
   candidateId: string;
   pageStart: number;
   pageEnd: number;
-  parsingMethod: 'digital_pdf_text' | 'local_tesseract_ocr' | 'consented_remote_page';
+  parsingMethod:
+    | 'digital_pdf_text'
+    | 'scanned_pdf_no_text'
+    | 'local_tesseract_ocr'
+    | 'image_ocr_unreadable'
+    | 'image_header_only'
+    | 'consented_remote_page';
   extractionQuality: 'high_digital' | 'local_ocr_usable' | 'needs_retake_or_manual';
+  lifecycleStatus?: 'reviewed_on_device' | 'selected_for_form';
+  observedSummaryEn?: string;
+  observedSummaryHi?: string;
   documentKind: ClassifiedDocumentKind;
   alternativeKinds: ClassifiedDocumentKind[];
   holderNameMasked: string | null;

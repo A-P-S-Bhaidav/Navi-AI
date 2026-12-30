@@ -108,7 +108,7 @@ export interface ThreadChatMessage {
 
 export interface ScopedDocumentMention {
   docType: string;
-  owner: 'applicant' | 'father' | 'mother' | 'spouse' | 'other';
+  owner: 'applicant' | 'father' | 'mother' | 'spouse' | 'other' | 'unclear';
   status: 'asserted' | 'negated' | 'hypothetical';
   spellingNote?: 'correct' | 'mismatched' | 'unknown';
   updatedAtRevision: number;

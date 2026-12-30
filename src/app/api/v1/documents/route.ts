@@ -52,7 +52,7 @@ const DocumentActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.literal('register_confirmed_local_fact'),
       documentId: z.string().min(1).max(80),
-      fileName: z.string().min(1).max(120),
+      fileName: z.string().min(1).max(120).optional(),
       documentKind: z.enum([
         'utility_bill',
         'rent_agreement',
@@ -70,7 +70,7 @@ const DocumentActionSchema = z.discriminatedUnion('action', [
       ]),
       issueDate: z.string().max(32).nullable().optional(),
       dobPresent: z.boolean().optional(),
-      ownership: z.enum(['applicant', 'father', 'mother', 'other']).default('applicant'),
+      ownership: z.enum(['applicant', 'father', 'mother', 'other', 'unclear']).default('unclear'),
       hasNameDiscrepancy: z.boolean().optional(),
     })
     .strict(),
@@ -136,13 +136,17 @@ export async function POST(req: NextRequest) {
 
     if (parsed.data.action === 'register_confirmed_local_fact') {
       // Stores ONLY minimal user-confirmed non-identifying document metadata in the ephemeral session!
-      // Zero raw file bytes, zero full names, zero ID numbers ever leave the browser (R18 & R19).
+      // Zero raw file bytes, zero original filenames, zero full names, zero ID numbers ever enter session state (R18 & R19).
       if (ctx.session.chatThread) {
         ctx.session.chatThread.scopedFacts[`local:${parsed.data.documentId}`] = {
           docType: parsed.data.documentKind,
           owner: parsed.data.ownership,
           status: 'asserted',
-          spellingNote: parsed.data.hasNameDiscrepancy ? 'mismatched' : 'correct',
+          spellingNote: parsed.data.hasNameDiscrepancy
+            ? 'mismatched'
+            : parsed.data.documentKind === 'unknown_document' || parsed.data.ownership === 'unclear'
+              ? 'unknown'
+              : 'correct',
           updatedAtRevision: ctx.session.state.revision,
         };
         await ctx.store.saveSessionCAS(ctx.sessionHash, ctx.session.state.revision, ctx.session);
