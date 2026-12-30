@@ -30,7 +30,12 @@ import {
   type DirectPcmRecorderHandle,
 } from '@/providers/pcm';
 import { screenAndRedactTranscript } from '@/domain/redaction';
-import type { ThreadChatMessage } from '@/server/turnOrchestrator';
+import type {
+  ActiveGuideState,
+  LivePortalSyncState,
+  ThreadChatMessage,
+} from '@/server/turnOrchestrator';
+import type { PreparationDraftArtifact } from '@/portal/agenticTools';
 
 export interface SimulatedClipOption {
   id: string;
@@ -143,6 +148,11 @@ interface NaviSessionContextValue {
   chatMessages: ThreadChatMessage[];
   activeGoal: ActiveGoalSummary | null;
   pausedGoals: ActiveGoalSummary[];
+  guidanceOnlyLock: boolean;
+  activeGuide: ActiveGuideState | null;
+  activeDraft: PreparationDraftArtifact | null;
+  livePortalState: LivePortalSyncState | null;
+  updateGuideProgress: (stepIndex: number, closed: boolean) => Promise<void>;
   deploymentPolicy: 'competition' | 'general' | 'simulation';
   capabilities: ClientCapabilities;
   maxAudioSecondsPerTurn: number;
@@ -313,6 +323,10 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
   const [chatMessages, setChatMessages] = useState<ThreadChatMessage[]>([]);
   const [activeGoal, setActiveGoal] = useState<ActiveGoalSummary | null>(null);
   const [pausedGoals, setPausedGoals] = useState<ActiveGoalSummary[]>([]);
+  const [guidanceOnlyLock, setGuidanceOnlyLock] = useState<boolean>(false);
+  const [activeGuide, setActiveGuide] = useState<ActiveGuideState | null>(null);
+  const [activeDraft, setActiveDraft] = useState<PreparationDraftArtifact | null>(null);
+  const [livePortalState, setLivePortalState] = useState<LivePortalSyncState | null>(null);
   const [deploymentPolicy, setDeploymentPolicy] = useState<
     'competition' | 'general' | 'simulation'
   >('general');
@@ -533,6 +547,10 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     setChatMessages([]);
     setActiveGoal(null);
     setPausedGoals([]);
+    setGuidanceOnlyLock(false);
+    setActiveGuide(null);
+    setActiveDraft(null);
+    setLivePortalState(null);
     setMultiTaskSummary(null);
     setLifecycle(null);
     setIdleRemainingSeconds(null);
@@ -807,6 +825,10 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
           activeGoal?: ActiveGoalSummary | null;
           pausedGoals?: ActiveGoalSummary[];
           voiceMutedByCommand?: boolean;
+          guidanceOnlyLock?: boolean;
+          activeGuide?: ActiveGuideState | null;
+          activeDraft?: PreparationDraftArtifact | null;
+          livePortalState?: LivePortalSyncState | null;
         };
       },
       turnInputKind: 'none' | 'typed' | 'voice' = 'none',
@@ -842,6 +864,10 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         }
         setActiveGoal(data.chatThread.activeGoal ?? null);
         setPausedGoals(data.chatThread.pausedGoals ?? []);
+        setGuidanceOnlyLock(Boolean(data.chatThread.guidanceOnlyLock));
+        setActiveGuide(data.chatThread.activeGuide ?? null);
+        setActiveDraft(data.chatThread.activeDraft ?? null);
+        setLivePortalState(data.chatThread.livePortalState ?? null);
       }
 
       if (data.voiceMutedByCommand || data.chatThread?.voiceMutedByCommand) {
@@ -2039,6 +2065,39 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     await performControlAction({ action: 'keep_working' });
   }, [performControlAction]);
 
+  const updateGuideProgress = useCallback(
+    async (stepIndex: number, closed: boolean) => {
+      setActiveGuide((prev) =>
+        prev
+          ? {
+              ...prev,
+              stepIndex: Math.min(Math.max(0, stepIndex), Math.max(0, prev.totalSteps - 1)),
+              closed,
+              updatedAtMs: Date.now(),
+            }
+          : null,
+      );
+      if (!hasActiveSession || !csrfToken) return;
+      try {
+        await fetch('/api/v1/portal', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+          },
+          body: JSON.stringify({
+            action: 'save_guide_step',
+            stepIndex,
+            closed,
+          }),
+        });
+      } catch {
+        // local guide state already updated
+      }
+    },
+    [csrfToken, hasActiveSession],
+  );
+
   const openDocumentReviewSheet = useCallback(async () => {
     if (!capabilities.allowLocalDocumentReview) return;
     // Open sheet right away so the review location & privacy disclosure are visible BEFORE any file selection (Acceptance Demo Step 7)!
@@ -2564,6 +2623,11 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         chatMessages,
         activeGoal,
         pausedGoals,
+        guidanceOnlyLock,
+        activeGuide,
+        activeDraft,
+        livePortalState,
+        updateGuideProgress,
         deploymentPolicy,
         capabilities,
         maxAudioSecondsPerTurn,

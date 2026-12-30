@@ -23,6 +23,8 @@ import {
   type StoredSessionRecord,
 } from '@/server/store';
 import { getActiveProviderBudgetService } from '@/server/budget';
+import { getActivePortalAssistanceManager } from '@/portal/portalAdapter';
+import { getActiveAgenticPortalRuntime } from '@/portal/agenticTools';
 import { purgeSessionDocumentManager } from '@/app/api/v1/documents/route';
 import {
   buildClientSessionPayload,
@@ -121,6 +123,8 @@ export async function POST(req: NextRequest) {
       const oldHash = hashSessionToken(oldToken, config.sessionSecret);
       await store.deleteSession(oldHash);
       purgeSessionDocumentManager(oldHash);
+      getActivePortalAssistanceManager().revokePairingsForSession(oldHash);
+      getActiveAgenticPortalRuntime().purgeSessionOperations(oldHash);
       await getActiveProviderBudgetService(config).unlinkCase(oldHash);
     }
 
@@ -305,6 +309,8 @@ export async function DELETE(req: NextRequest) {
       }
       await store.deleteSession(sessionHash);
       purgeSessionDocumentManager(sessionHash);
+      getActivePortalAssistanceManager().revokePairingsForSession(sessionHash);
+      getActiveAgenticPortalRuntime().purgeSessionOperations(sessionHash);
       await getActiveProviderBudgetService(config).unlinkCase(sessionHash);
     } catch (err) {
       if (err instanceof StoreUnavailableError) {

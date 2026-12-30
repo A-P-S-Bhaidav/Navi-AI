@@ -16,8 +16,10 @@ export interface VersionedServiceCapabilityEntry {
   variant: string;
   verifiedOrigin: string;
   verifiedPortalUrl: string;
+  secondaryOfficialUrl?: string;
   allowedEnvironments: readonly DeploymentPolicyMode[];
   highestCapability: HighestPortalCapability;
+  hasSelfPacedGuide?: boolean;
   hasAuthorizedSubmissionConnector: boolean;
   isFictionalPracticeSandbox: boolean;
   allowedFillFields: readonly string[];
@@ -28,9 +30,55 @@ export interface VersionedServiceCapabilityEntry {
   userNextStepHi: string;
 }
 
+export interface PreparationDraftArtifact {
+  draftId: string;
+  serviceId: string;
+  serviceTitleEn: string;
+  serviceTitleHi: string;
+  taskRevision: number;
+  status: 'active' | 'withdrawn';
+  assumptionsEn: string[];
+  assumptionsHi: string[];
+  confirmedFactsEn: string[];
+  confirmedFactsHi: string[];
+  documentsAvailableEn: string[];
+  documentsAvailableHi: string[];
+  documentsMissingOrToVerifyEn: string[];
+  documentsMissingOrToVerifyHi: string[];
+  unresolvedItemsEn: string[];
+  unresolvedItemsHi: string[];
+  userEnteredPrivateFieldsEn: string[];
+  userEnteredPrivateFieldsHi: string[];
+  officialDestinationLabelEn: string;
+  officialDestinationLabelHi: string;
+  officialDestinationUrl: string | null;
+  nextActionEn: string;
+  nextActionHi: string;
+}
+
+export interface AuthoritativeActionAvailability {
+  guidance: boolean;
+  reviewDraft: boolean;
+  guideBesideForm: boolean;
+  followCurrentPage: boolean;
+  fillReviewedFields: boolean;
+  attachSelectedFile: boolean;
+  submitForReview: boolean;
+  practiceSubmission: boolean;
+  guidanceOnlyLocked: boolean;
+  activeServiceId: string | null;
+  activeServiceLabelEn: string | null;
+  activeServiceLabelHi: string | null;
+  officialEntryUrl: string | null;
+  summaryEn: string;
+  summaryHi: string;
+  conciseSpeechEn: string;
+  conciseSpeechHi: string;
+}
+
 export const VERSIONED_PORTAL_CAPABILITY_REGISTRY: readonly VersionedServiceCapabilityEntry[] = [
   {
-    adapterVersion: 'rev3.1',
+    adapterVersion: 'rev4.0',
     issuer: 'Ministry of External Affairs (CPV Division) · Passport Seva',
     serviceId: 'in-passport-adult-fresh',
     variant: 'adult_fresh_india',
@@ -38,39 +86,63 @@ export const VERSIONED_PORTAL_CAPABILITY_REGISTRY: readonly VersionedServiceCapa
     verifiedPortalUrl: 'https://www.passportindia.gov.in/',
     allowedEnvironments: ['general', 'simulation'],
     highestCapability: 'draft',
+    hasSelfPacedGuide: false,
     hasAuthorizedSubmissionConnector: false,
     isFictionalPracticeSandbox: false,
     allowedFillFields: [],
     allowedAttachmentExtensions: [],
-    userBannerEn: 'Your draft is ready. Nothing has been sent.',
-    userBannerHi: 'आपका ड्राफ्ट तैयार है। कुछ भी भेजा नहीं गया है।',
+    userBannerEn: 'Private preparation draft ready. Nothing has been sent.',
+    userBannerHi: 'निजी तैयारी मसौदा तैयार है। कुछ भी भेजा नहीं गया है।',
     userNextStepEn:
       'Open www.passportindia.gov.in yourself, sign in to your Passport Seva account, enter your form details, pay the official fee, and book a PSK/POPSK slot.',
     userNextStepHi:
       'www.passportindia.gov.in खोलें, स्वयं साइन-इन करें, विवरण दर्ज कर शुल्क भुगतान और PSK अपॉइंटमेंट बुक करें।',
   },
   {
-    adapterVersion: 'rev3.1',
-    issuer: 'Income Tax Department, Government of India',
+    adapterVersion: 'rev4.0',
+    issuer: 'Income Tax Department · UTIITSL / Protean PAN Services',
     serviceId: 'in-pan-individual-correction',
     variant: 'individual_correction',
-    verifiedOrigin: 'https://www.incometax.gov.in',
-    verifiedPortalUrl: 'https://www.incometax.gov.in/iec/foportal/',
+    verifiedOrigin: 'https://www.pan.utiitsl.com',
+    verifiedPortalUrl: 'https://www.pan.utiitsl.com/csf.html',
+    secondaryOfficialUrl: 'https://www.incometax.gov.in/iec/foportal/',
     allowedEnvironments: ['general', 'simulation'],
     highestCapability: 'draft',
+    hasSelfPacedGuide: true,
     hasAuthorizedSubmissionConnector: false,
     isFictionalPracticeSandbox: false,
     allowedFillFields: [],
     allowedAttachmentExtensions: [],
-    userBannerEn: 'Your draft is ready. Nothing has been sent.',
-    userBannerHi: 'आपका ड्राफ्ट तैयार है। कुछ भी भेजा नहीं गया है।',
+    userBannerEn: 'Private preparation draft ready. Nothing has been sent.',
+    userBannerHi: 'निजी तैयारी मसौदा तैयार है। कुछ भी भेजा नहीं गया है।',
     userNextStepEn:
-      'Open www.incometax.gov.in yourself, choose PAN Changes/Correction via Protean or UTIITSL, complete Aadhaar OTP/e-KYC, and submit.',
+      'Open UTIITSL PAN correction services (www.pan.utiitsl.com/csf.html) or www.incometax.gov.in yourself, sign in, enter private IDs/OTPs, attach supporting documents, and submit.',
     userNextStepHi:
-      'www.incometax.gov.in खोलें, PAN सुधार फॉर्म चुनें और स्वयं OTP/e-KYC सत्यापन कर जमा करें।',
+      'UTIITSL पैन सुधार पृष्ठ (www.pan.utiitsl.com/csf.html) या www.incometax.gov.in स्वयं खोलें, निजी विवरण व OTP दर्ज करें और दस्तावेज़ अपलोड कर जमा करें।',
   },
   {
-    adapterVersion: 'rev3.1',
+    adapterVersion: 'rev4.0',
+    issuer: 'Unique Identification Authority of India (UIDAI)',
+    serviceId: 'uidai-aadhaar-name-update',
+    variant: 'name_update_route_verification',
+    verifiedOrigin: 'https://uidai.gov.in',
+    verifiedPortalUrl: 'https://uidai.gov.in/',
+    allowedEnvironments: ['general', 'simulation'],
+    highestCapability: 'guidance',
+    hasSelfPacedGuide: true,
+    hasAuthorizedSubmissionConnector: false,
+    isFictionalPracticeSandbox: false,
+    allowedFillFields: [],
+    allowedAttachmentExtensions: [],
+    userBannerEn: 'UIDAI update route guidance ready. Nothing has been sent.',
+    userBannerHi: 'UIDAI अपडेट मार्ग तैयार है। कुछ भी भेजा नहीं गया है।',
+    userNextStepEn:
+      'Check uidai.gov.in for current online vs Aadhaar Seva Kendra in-person name update rules before sharing documents, and complete verification directly with UIDAI.',
+    userNextStepHi:
+      'दस्तावेज़ साझा करने से पहले uidai.gov.in पर वर्तमान नाम अपडेट नियम और आधार केंद्र आवश्यकता जांचें।',
+  },
+  {
+    adapterVersion: 'rev4.0',
     issuer: 'Department of Women and Child Development, GNCTD',
     serviceId: 'delhi-wcd-widow-new',
     variant: 'widow_new',
@@ -78,19 +150,20 @@ export const VERSIONED_PORTAL_CAPABILITY_REGISTRY: readonly VersionedServiceCapa
     verifiedPortalUrl: 'https://edistrict.delhigovt.nic.in/',
     allowedEnvironments: ['competition', 'general', 'simulation'],
     highestCapability: 'draft',
+    hasSelfPacedGuide: false,
     hasAuthorizedSubmissionConnector: false,
     isFictionalPracticeSandbox: false,
     allowedFillFields: [],
     allowedAttachmentExtensions: [],
-    userBannerEn: 'Your draft is ready. Nothing has been sent.',
-    userBannerHi: 'आपका ड्राफ्ट तैयार है। कुछ भी भेजा नहीं गया है।',
+    userBannerEn: 'Private preparation draft ready. Nothing has been sent.',
+    userBannerHi: 'निजी तैयारी मसौदा तैयार है। कुछ भी भेजा नहीं गया है।',
     userNextStepEn:
       'Open edistrict.delhigovt.nic.in yourself, sign in, upload self-attested copies, and complete official submission.',
     userNextStepHi:
       'edistrict.delhigovt.nic.in खोलें, स्वयं साइन-इन करें और स्व-सत्यापित दस्तावेज़ अपलोड कर आवेदन जमा करें।',
   },
   {
-    adapterVersion: 'rev3.1',
+    adapterVersion: 'rev4.0',
     issuer: 'River Public Library Board (Isolated Practice Sandbox)',
     serviceId: 'river-library-membership',
     variant: 'replacement_or_new_practice',
@@ -98,6 +171,7 @@ export const VERSIONED_PORTAL_CAPABILITY_REGISTRY: readonly VersionedServiceCapa
     verifiedPortalUrl: 'http://127.0.0.1:3200/river-library/apply?step=1',
     allowedEnvironments: ['simulation'],
     highestCapability: 'practice',
+    hasSelfPacedGuide: true,
     hasAuthorizedSubmissionConnector: false,
     isFictionalPracticeSandbox: true,
     allowedFillFields: ['applicationType', 'branchPreference'],
@@ -759,6 +833,17 @@ export class AgenticPortalToolRuntime {
     return structuredClone(existing);
   }
 
+  public cancelActiveGrantsForSession(sessionHash: string): number {
+    let canceledCount = 0;
+    for (const g of this.grants.values()) {
+      if (g.sessionHash === sessionHash && !g.consumed && !g.canceled) {
+        g.canceled = true;
+        canceledCount += 1;
+      }
+    }
+    return canceledCount;
+  }
+
   public purgeSessionOperations(sessionHash: string): void {
     for (const [k, g] of this.grants.entries()) {
       if (g.sessionHash === sessionHash) this.grants.delete(k);
@@ -767,6 +852,401 @@ export class AgenticPortalToolRuntime {
       if (op.sessionHash === sessionHash) this.operations.delete(k);
     }
   }
+}
+
+/**
+ * Single authoritative capability resolver used across chat replies, "What all can you do?",
+ * voice summaries, action buttons, and server dispatches (ANTIGRAVITY-NEXT.md Section 4).
+ */
+export function resolveAuthoritativeSessionCapabilities(params: {
+  environment: DeploymentPolicyMode;
+  allowLocalDocumentReview: boolean;
+  allowPortalGuidance: boolean;
+  allowExtensionPairing: boolean;
+  allowPracticePortalSimulator: boolean;
+  activeServiceId?: string | null;
+  activeServiceLabelEn?: string | null;
+  activeServiceLabelHi?: string | null;
+  hasActivePreparationDraft?: boolean;
+  guidanceOnlyLocked?: boolean;
+  pairedTabConnected?: boolean;
+  pairedTabOriginMatches?: boolean;
+  pairedFormVersionMatches?: boolean;
+  hasApprovedFieldPreview?: boolean;
+  overridePracticeOrigin?: string;
+}): AuthoritativeActionAvailability {
+  const runtime = getActiveAgenticPortalRuntime();
+  const svcId = params.activeServiceId ?? null;
+  const entry = svcId
+    ? runtime.getPortalCapabilities({
+        serviceId: svcId,
+        environment: params.environment,
+        overridePracticeOrigin: params.overridePracticeOrigin,
+      })
+    : null;
+
+  const locked = Boolean(params.guidanceOnlyLocked);
+  const reviewDraft = Boolean(params.hasActivePreparationDraft);
+  const guideBesideForm = Boolean(
+    params.allowPortalGuidance &&
+      (entry?.hasSelfPacedGuide ||
+        svcId === 'in-pan-individual-correction' ||
+        svcId === 'uidai-aadhaar-name-update' ||
+        (params.environment === 'simulation' && svcId === 'river-library-membership')),
+  );
+  const tabLiveValid = Boolean(
+    !locked &&
+      params.allowExtensionPairing &&
+      params.pairedTabConnected &&
+      params.pairedTabOriginMatches &&
+      params.pairedFormVersionMatches,
+  );
+  const followCurrentPage = tabLiveValid;
+  const fillReviewedFields = Boolean(
+    tabLiveValid &&
+      entry &&
+      entry.allowedFillFields.length > 0 &&
+      params.hasApprovedFieldPreview,
+  );
+  const attachSelectedFile = false;
+  const submitForReview = Boolean(
+    !locked && entry?.hasAuthorizedSubmissionConnector === true,
+  );
+  const practiceSubmission = Boolean(
+    !locked &&
+      params.environment === 'simulation' &&
+      params.allowPracticePortalSimulator &&
+      entry?.isFictionalPracticeSandbox === true,
+  );
+
+  let en =
+    'I can answer questions, translate, draft letters and help compare paperwork or prepare a document checklist.';
+  let hi =
+    'मैं सवालों के जवाब दे सकता हूँ, अनुवाद कर सकता हूँ, पत्र लिखने और दस्तावेज़ों की तुलना या सूची बनाने में मदद कर सकता हूँ।';
+
+  if (params.allowLocalDocumentReview) {
+    en += ' You can review a file locally on this device.';
+    hi += ' आप इसी डिवाइस पर फ़ाइल की जाँच कर सकते हैं।';
+  }
+
+  if (locked) {
+    en +=
+      ' Per your instruction, I am locked to read-only guidance—no automated form actions or pairing grants are active.';
+    hi +=
+      ' आपके निर्देश के अनुसार मैं केवल मार्गदर्शन मोड में हूँ—कोई स्वचालित फ़ॉर्म क्रिया सक्रिय नहीं है।';
+  } else if (followCurrentPage && entry?.isFictionalPracticeSandbox) {
+    en +=
+      ' Your controlled practice tab is connected: I can follow approved step changes and fill reviewed non-sensitive fields after your preview, while you control sign-in, attachments, tokens and practice confirmation.';
+    hi +=
+      ' आपका अभ्यास टैब जुड़ा हुआ है: मैं स्वीकृत चरण बदलाव देख सकता हूँ और आपकी समीक्षा के बाद गैर-संवेदनशील फ़ील्ड भर सकता हूँ, जबकि साइन-इन, फ़ाइल और अंतिम पुष्टि आप नियंत्रित करते हैं।';
+  } else if (params.allowPortalGuidance) {
+    if (svcId === 'in-pan-individual-correction') {
+      en +=
+        ' For this PAN correction, I can stay beside you with a step-by-step guide while you fill out the official form. You control the official site, including sign-in, uploads and submission.';
+      hi +=
+        ' इस पैन सुधार के लिए मैं चरण-दर-चरण गाइड के साथ आपके साथ रह सकता हूँ। आधिकारिक साइट पर लॉग इन, दस्तावेज़ अपलोड और आवेदन जमा आप खुद करेंगे।';
+    } else if (svcId === 'uidai-aadhaar-name-update') {
+      en +=
+        ' For Aadhaar name updates, I can help you check UIDAI’s current online and centre options. You control the official site, verification and documents.';
+      hi +=
+        ' आधार नाम अपडेट के लिए मैं UIDAI के वर्तमान विकल्प समझने में मदद कर सकता हूँ। आधिकारिक साइट और सत्यापन आप खुद नियंत्रित करेंगे।';
+    } else if (params.environment === 'simulation' && params.allowPracticePortalSimulator) {
+      en +=
+        ' On the local practice simulator, you can connect the practice tab to test live step tracking and reviewed field entry. On real government sites, you control sign-in, uploads and submission.';
+      hi +=
+        ' स्थानीय अभ्यास सिम्युलेटर पर आप टैब जोड़कर लाइव चरण और समीक्षित फ़ील्ड भरने का अभ्यास कर सकते हैं। वास्तविक सरकारी साइटों पर साइन-इन और सबमिशन आप खुद करते हैं।';
+    } else {
+      en +=
+        ' I can walk you through a PAN correction or help you find the Aadhaar update route. You control the official site, including sign-in, uploads and submission.';
+      hi +=
+        ' मैं पैन सुधार के चरण या आधार अपडेट का रास्ता बता सकता हूँ। आधिकारिक साइट पर लॉग इन, दस्तावेज़ अपलोड और आवेदन जमा आप खुद करेंगे।';
+    }
+  }
+
+  return {
+    guidance: true,
+    reviewDraft,
+    guideBesideForm,
+    followCurrentPage,
+    fillReviewedFields,
+    attachSelectedFile,
+    submitForReview,
+    practiceSubmission,
+    guidanceOnlyLocked: locked,
+    activeServiceId: svcId,
+    activeServiceLabelEn: params.activeServiceLabelEn ?? null,
+    activeServiceLabelHi: params.activeServiceLabelHi ?? null,
+    officialEntryUrl: entry?.verifiedPortalUrl ?? null,
+    summaryEn: en,
+    summaryHi: hi,
+    conciseSpeechEn: en,
+    conciseSpeechHi: hi,
+  };
+}
+
+/**
+ * Builds a truthful, task-scoped private preparation draft artifact (ANTIGRAVITY-NEXT.md Section 6).
+ */
+export function buildCorrectionPreparationDraft(params: {
+  target: 'pan' | 'aadhaar';
+  taskRevision: number;
+  referenceDocConfirmed?: 'aadhaar' | 'pan' | 'school_certificate' | null;
+  confirmedDocs?: readonly string[];
+}): PreparationDraftArtifact {
+  if (params.target === 'pan') {
+    const hasAadhaarRef = params.referenceDocConfirmed === 'aadhaar';
+    const availEn = [
+      ...(hasAadhaarRef ? ['Aadhaar card reported as carrying the intended spelling'] : []),
+      ...(params.confirmedDocs ?? []),
+    ];
+    const availHi = [
+      ...(hasAadhaarRef ? ['सही नाम की वर्तनी के लिए आधार कार्ड बताया गया'] : []),
+      ...(params.confirmedDocs ?? []),
+    ];
+    return {
+      draftId: `draft_pan_r${params.taskRevision}`,
+      serviceId: 'in-pan-individual-correction',
+      serviceTitleEn: 'PAN Name Correction — Private Preparation Draft',
+      serviceTitleHi: 'पैन नाम सुधार — निजी तैयारी मसौदा',
+      taskRevision: params.taskRevision,
+      status: 'active',
+      assumptionsEn: [
+        'Existing PAN holder requesting name correction under Income-tax Rule 114(4) (not a first-time Form 49A application).',
+      ],
+      assumptionsHi: [
+        'आयकर नियम 114(4) के तहत मौजूदा पैन में नाम सुधार (नया Form 49A आवंटन नहीं)।',
+      ],
+      confirmedFactsEn: [
+        'Record to correct: PAN card',
+        ...(hasAadhaarRef ? ['Reference record reported right by user: Aadhaar card'] : []),
+      ],
+      confirmedFactsHi: [
+        'सुधार वाला दस्तावेज़: पैन कार्ड',
+        ...(hasAadhaarRef ? ['उपयोगकर्ता द्वारा सही बताया गया संदर्भ दस्तावेज़: आधार कार्ड'] : []),
+      ],
+      documentsAvailableEn: availEn,
+      documentsAvailableHi: availHi,
+      documentsMissingOrToVerifyEn: [
+        'Copy of existing PAN card or PAN allotment letter (Proof of PAN)',
+        ...(hasAadhaarRef
+          ? []
+          : ['Listed Proof of Identity carrying your exact corrected name (e.g., Aadhaar, Voter ID, Passport, or Driving Licence)']),
+        'Proof of Address (<= 90 days if utility bill/bank statement) & Proof of Date of Birth',
+        'Marriage certificate / Official Gazette if changing a full or post-marriage name',
+      ],
+      documentsMissingOrToVerifyHi: [
+        'मौजूदा पैन कार्ड की कॉपी या आवंटन पत्र (Proof of PAN)',
+        ...(hasAadhaarRef
+          ? []
+          : ['सही नाम दर्शाने वाला मान्य पहचान प्रमाण (जैसे आधार, वोटर आईडी, पासपोर्ट या ड्राइविंग लाइसेंस)']),
+        'पते का प्रमाण और जन्मतिथि का प्रमाण',
+        'पूर्ण या विवाह उपरांत नाम बदलाव होने पर विवाह प्रमाणपत्र / गजट अधिसूचना',
+      ],
+      unresolvedItemsEn: [
+        'Whether your correction is a minor spelling fix or a substantial name change, and whether Aadhaar mobile OTP / e-KYC is active.',
+      ],
+      unresolvedItemsHi: [
+        'क्या यह मामूली वर्तनी सुधार है या पूर्ण नाम परिवर्तन, और क्या आधार मोबाइल OTP / e-KYC चालू है।',
+      ],
+      userEnteredPrivateFieldsEn: [
+        'Existing 10-character PAN number',
+        'Exact corrected name spelling & Date of Birth',
+        'Aadhaar number / OTP / e-KYC authentication',
+        'Supporting file upload, fee payment, and final signature/submission',
+      ],
+      userEnteredPrivateFieldsHi: [
+        'मौजूदा 10-अंकीय पैन संख्या',
+        'सही नाम की वर्तनी और जन्मतिथि',
+        'आधार संख्या / OTP / e-KYC सत्यापन',
+        'दस्तावेज़ अपलोड, शुल्क भुगतान और अंतिम सबमिशन',
+      ],
+      officialDestinationLabelEn: 'UTIITSL PAN Correction Services (or Income Tax e-Filing portal)',
+      officialDestinationLabelHi: 'UTIITSL पैन सुधार पोर्टल (या आयकर ई-फाइलिंग पोर्टल)',
+      officialDestinationUrl: 'https://www.pan.utiitsl.com/csf.html',
+      nextActionEn:
+        'Review required documents or open UTIITSL’s PAN correction page while keeping the 6-step guide beside you.',
+      nextActionHi:
+        'आवश्यक दस्तावेज़ जांचें या 6-चरणीय गाइड के साथ UTIITSL पैन सुधार पृष्ठ खोलें।',
+    };
+  }
+
+  return {
+    draftId: `draft_aadhaar_r${params.taskRevision}`,
+    serviceId: 'uidai-aadhaar-name-update',
+    serviceTitleEn: 'Aadhaar Name Update Route — Private Preparation Draft',
+    serviceTitleHi: 'आधार नाम अपडेट विकल्प — निजी तैयारी मसौदा',
+    taskRevision: params.taskRevision,
+    status: 'active',
+    assumptionsEn: [
+      'Existing Aadhaar holder checking UIDAI name update rules (distinct from a simple document refresh or address update).',
+    ],
+    assumptionsHi: [
+      'मौजूदा आधार धारक द्वारा नाम सुधार नियमों की जाँच (साधारण दस्तावेज़ अपडेट या पता बदलाव से अलग)।',
+    ],
+    confirmedFactsEn: [
+      'Record to check/update: Aadhaar',
+      ...(params.referenceDocConfirmed === 'pan'
+        ? ['User reported PAN spelling is right']
+        : []),
+    ],
+    confirmedFactsHi: [
+      'जाँच/सुधार वाला दस्तावेज़: आधार',
+      ...(params.referenceDocConfirmed === 'pan'
+        ? ['उपयोगकर्ता द्वारा पैन की वर्तनी सही बताई गई']
+        : []),
+    ],
+    documentsAvailableEn: [...(params.confirmedDocs ?? [])],
+    documentsAvailableHi: [...(params.confirmedDocs ?? [])],
+    documentsMissingOrToVerifyEn: [
+      'UIDAI-accepted Proof of Identity (POI) carrying the exact target name and photograph',
+    ],
+    documentsMissingOrToVerifyHi: [
+      'UIDAI की वर्तमान सूची के अनुसार सही नाम व फोटो वाला मान्य पहचान प्रमाण (POI)',
+    ],
+    unresolvedItemsEn: [
+      'Whether UIDAI currently requires an in-person Aadhaar Seva Kendra visit for your name update.',
+    ],
+    unresolvedItemsHi: [
+      'क्या वर्तमान UIDAI नियमों के तहत आपके नाम सुधार के लिए आधार सेवा केंद्र जाना आवश्यक है।',
+    ],
+    userEnteredPrivateFieldsEn: [
+      '12-digit Aadhaar number / Virtual ID',
+      'Registered mobile OTP or in-person biometric verification at Aadhaar Seva Kendra',
+      'Original supporting POI upload or centre verification',
+    ],
+    userEnteredPrivateFieldsHi: [
+      '12-अंकीय आधार संख्या / वर्चुअल आईडी',
+      'पंजीकृत मोबाइल OTP या आधार केंद्र पर बायोमेट्रिक सत्यापन',
+      'मूल पहचान प्रमाण की प्रस्तुति या अपलोड',
+    ],
+    officialDestinationLabelEn: 'Unique Identification Authority of India (uidai.gov.in)',
+    officialDestinationLabelHi: 'भारतीय विशिष्ट पहचान प्राधिकरण (uidai.gov.in)',
+    officialDestinationUrl: 'https://uidai.gov.in/',
+    nextActionEn:
+      'Open UIDAI (uidai.gov.in) to confirm current online vs Aadhaar Seva Kendra name update availability before travelling or uploading.',
+    nextActionHi:
+      'दस्तावेज़ अपलोड करने या जाने से पहले uidai.gov.in पर वर्तमान ऑनलाइन बनाम आधार केंद्र नियम जांचें।',
+  };
+}
+
+/**
+ * Builds a truthful, reviewable private preparation draft artifact for general/built-in services
+ * (e.g., Passport Fresh/Re-issue, Delhi Widow Pension, River Library practice) so Navi never says
+ * "draft ready" without an actual reviewable artifact.
+ */
+export function buildServicePreparationDraft(params: {
+  serviceId: string;
+  serviceTitleEn: string;
+  serviceTitleHi: string;
+  environment: DeploymentPolicyMode;
+  taskRevision: number;
+  confirmedFactsEn?: readonly string[];
+  confirmedFactsHi?: readonly string[];
+  documentsAvailableEn?: readonly string[];
+  documentsAvailableHi?: readonly string[];
+  documentsMissingEn?: readonly string[];
+  documentsMissingHi?: readonly string[];
+  overridePracticeOrigin?: string;
+}): PreparationDraftArtifact {
+  if (params.serviceId === 'in-pan-individual-correction') {
+    return buildCorrectionPreparationDraft({
+      target: 'pan',
+      taskRevision: params.taskRevision,
+      confirmedDocs: params.documentsAvailableEn,
+    });
+  }
+  if (params.serviceId === 'uidai-aadhaar-name-update') {
+    return buildCorrectionPreparationDraft({
+      target: 'aadhaar',
+      taskRevision: params.taskRevision,
+      confirmedDocs: params.documentsAvailableEn,
+    });
+  }
+
+  const cap = getActiveAgenticPortalRuntime().getPortalCapabilities({
+    serviceId: params.serviceId.includes('passport') ? 'in-passport-adult-fresh' : params.serviceId,
+    environment: params.environment,
+    overridePracticeOrigin: params.overridePracticeOrigin,
+  });
+
+  const isPassport = params.serviceId.includes('passport');
+  const isReissue = params.serviceId === 'passport_reissue_india';
+
+  return {
+    draftId: `draft_${params.serviceId.replace(/[^a-z0-9]/gi, '_')}_r${params.taskRevision}`,
+    serviceId: params.serviceId,
+    serviceTitleEn: `${params.serviceTitleEn} — Private Preparation Draft`,
+    serviceTitleHi: `${params.serviceTitleHi} — निजी तैयारी मसौदा`,
+    taskRevision: params.taskRevision,
+    status: 'active',
+    assumptionsEn: [
+      isReissue
+        ? 'Passport Re-issue applicant preparing documents before signing in on Passport Seva.'
+        : isPassport
+          ? 'First-time Adult Indian Passport applicant preparing documents before signing in on Passport Seva.'
+          : `Private preparation summary for ${params.serviceTitleEn} (0 official writes performed).`,
+    ],
+    assumptionsHi: [
+      isReissue
+        ? 'पासपोर्ट सेवा पर साइन-इन से पहले पासपोर्ट री-इश्यू दस्तावेज़ों की निजी तैयारी।'
+        : isPassport
+          ? 'पासपोर्ट सेवा पर साइन-इन से पहले नए वयस्क भारतीय पासपोर्ट की निजी तैयारी।'
+          : `${params.serviceTitleHi} के लिए निजी तैयारी सारांश (0 बाहरी सबमिशन)।`,
+    ],
+    confirmedFactsEn:
+      params.confirmedFactsEn && params.confirmedFactsEn.length > 0
+        ? [...params.confirmedFactsEn]
+        : [`Selected application: ${params.serviceTitleEn}`],
+    confirmedFactsHi:
+      params.confirmedFactsHi && params.confirmedFactsHi.length > 0
+        ? [...params.confirmedFactsHi]
+        : [`चयनित आवेदन: ${params.serviceTitleHi}`],
+    documentsAvailableEn: [...(params.documentsAvailableEn ?? [])],
+    documentsAvailableHi: [...(params.documentsAvailableHi ?? [])],
+    documentsMissingOrToVerifyEn:
+      params.documentsMissingEn && params.documentsMissingEn.length > 0
+        ? [...params.documentsMissingEn]
+        : isPassport
+          ? [
+              isReissue
+                ? 'Original existing passport (or police report / particulars if lost/damaged)'
+                : 'Proof of Date of Birth carrying your exact legal name',
+              'Current Proof of Present Address carrying matching particulars',
+              'Originals required in person at Passport Seva Kendra (PSK / POPSK)',
+            ]
+          : ['Check required original and self-attested supporting documents on the official portal.'],
+    documentsMissingOrToVerifyHi:
+      params.documentsMissingHi && params.documentsMissingHi.length > 0
+        ? [...params.documentsMissingHi]
+        : isPassport
+          ? [
+              isReissue
+                ? 'मौजूदा मूल पासपोर्ट (या खोने/क्षतिग्रस्त होने पर पुलिस रिपोर्ट)'
+                : 'सही नाम दर्शाने वाला जन्मतिथि का प्रमाण',
+              'वर्तमान पते का मान्य प्रमाण',
+              'पासपोर्ट सेवा केंद्र (PSK / POPSK) पर मूल दस्तावेज़ों का सत्यापन',
+            ]
+          : ['आधिकारिक पोर्टल पर आवश्यक मूल एवं स्व-सत्यापित दस्तावेज़ों की सूची जांचें।'],
+    unresolvedItemsEn: isPassport
+      ? ['Online fee payment and PSK / POPSK appointment slot selection on Passport Seva.']
+      : ['Final eligibility and document verification by the issuing authority.'],
+    unresolvedItemsHi: isPassport
+      ? ['पासपोर्ट सेवा पर ऑनलाइन शुल्क भुगतान और PSK / POPSK अपॉइंटमेंट स्लॉट चयन।']
+      : ['संबंधित प्राधिकरण द्वारा अंतिम पात्रता और दस्तावेज़ सत्यापन।'],
+    userEnteredPrivateFieldsEn: [
+      'Official portal sign-in credentials, password, CAPTCHA, and OTP',
+      'Full legal name, ID numbers, address, fee payment, and final submission',
+    ],
+    userEnteredPrivateFieldsHi: [
+      'आधिकारिक पोर्टल साइन-इन, पासवर्ड, CAPTCHA और OTP',
+      'पूरा नाम, पहचान संख्या, पता, शुल्क भुगतान और अंतिम सबमिशन',
+    ],
+    officialDestinationLabelEn: cap.issuer,
+    officialDestinationLabelHi: cap.issuer,
+    officialDestinationUrl: cap.verifiedPortalUrl || null,
+    nextActionEn: cap.userNextStepEn,
+    nextActionHi: cap.userNextStepHi,
+  };
 }
 
 declare global {

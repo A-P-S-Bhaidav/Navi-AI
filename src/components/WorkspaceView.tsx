@@ -22,6 +22,9 @@ export function WorkspaceView() {
     speechPlan,
     chatMessages,
     activeGoal,
+    activeGuide,
+    activeDraft,
+    updateGuideProgress,
     deploymentPolicy,
     capabilities,
     maxAudioSecondsPerTurn,
@@ -408,7 +411,7 @@ export function WorkspaceView() {
 
               return (
                 <article key={msg.id} className="turn-assistant"
-                  ref={isLatest && msg.helpControl ? latestGuideRef : undefined}>
+                  ref={isLatest && (msg.helpControl || (activeGuide && !activeGuide.closed)) ? latestGuideRef : undefined}>
                   {isLatest && projection?.correctionBanner && (
                     <div className="correction-callout" role="status">
                       <strong>
@@ -433,10 +436,18 @@ export function WorkspaceView() {
                     ))}
                   </div>
 
-                  {isLatest && msg.helpControl && deploymentPolicy === 'general' &&
+                  {isLatest &&
+                    msg.helpControl &&
+                    msg.helpControl !== 'pan' &&
+                    msg.helpControl !== 'aadhaar' &&
+                    deploymentPolicy === 'general' &&
                     capabilities.allowPortalGuidance && (
-                      <FilingGuide control={msg.helpControl} hi={isHi}
-                        busy={isProcessingTurn} reply={(text) => void submitTypedTurn(text)} />
+                      <FilingGuide
+                        control={msg.helpControl}
+                        hi={isHi}
+                        busy={isProcessingTurn}
+                        reply={(text) => void submitTypedTurn(text)}
+                      />
                     )}
 
                   {/* Inline official citations directly beside claims (Section 6 line 147) */}
@@ -660,6 +671,99 @@ export function WorkspaceView() {
                 </article>
               );
             })}
+
+            {/* Truthful reviewable Private Preparation Draft artifact (withdrawn immediately on target change) */}
+            {activeDraft && activeDraft.status === 'active' && deploymentPolicy !== 'competition' && (
+              <details className="prep-draft-card" data-testid="private-preparation-draft">
+                <summary className="prep-draft-summary">
+                  <span>
+                    {isHi ? activeDraft.serviceTitleHi : activeDraft.serviceTitleEn}
+                  </span>
+                  <span className="prep-draft-badge">
+                    {isHi ? 'केवल निजी तैयारी · कुछ नहीं भेजा गया' : 'Private preparation · Nothing sent'}
+                  </span>
+                </summary>
+                <div className="prep-draft-body">
+                  <div>
+                    <strong>{isHi ? 'पुष्ट विवरण:' : 'Confirmed so far:'}</strong>
+                    <ul>
+                      {(isHi ? activeDraft.confirmedFactsHi : activeDraft.confirmedFactsEn).map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  {(isHi ? activeDraft.documentsAvailableHi : activeDraft.documentsAvailableEn).length > 0 && (
+                    <div>
+                      <strong>{isHi ? 'बताए गए कागज़:' : 'Documents reported:'}</strong>
+                      <ul>
+                        {(isHi ? activeDraft.documentsAvailableHi : activeDraft.documentsAvailableEn).map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div>
+                    <strong>{isHi ? 'अभी जाँचने/तैयार रखने योग्य दस्तावेज़:' : 'Still needed or to verify:'}</strong>
+                    <ul>
+                      {(isHi
+                        ? activeDraft.documentsMissingOrToVerifyHi
+                        : activeDraft.documentsMissingOrToVerifyEn
+                      ).map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <strong>{isHi ? 'आधिकारिक साइट पर आप स्वयं भरेंगे (निजी रखें):' : 'Private fields you enter only on the official site:'}</strong>
+                    <ul>
+                      {(isHi
+                        ? activeDraft.userEnteredPrivateFieldsHi
+                        : activeDraft.userEnteredPrivateFieldsEn
+                      ).map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p className="prep-draft-dest">
+                    <strong>{isHi ? 'आधिकारिक गंतव्य:' : 'Official destination:'}</strong>{' '}
+                    {activeDraft.officialDestinationUrl ? (
+                      <a
+                        href={activeDraft.officialDestinationUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {isHi
+                          ? activeDraft.officialDestinationLabelHi
+                          : activeDraft.officialDestinationLabelEn}
+                      </a>
+                    ) : isHi ? (
+                      activeDraft.officialDestinationLabelHi
+                    ) : (
+                      activeDraft.officialDestinationLabelEn
+                    )}
+                  </p>
+                </div>
+              </details>
+            )}
+
+            {/* Persistent task-scoped self-paced companion guide (survives follow-up questions, language switches, voice turns & pop-outs) */}
+            {activeGuide &&
+              deploymentPolicy === 'general' &&
+              capabilities.allowPortalGuidance && (
+                <FilingGuide
+                  key={`${activeGuide.guideKey}_${activeGuide.taskRevision}`}
+                  control={activeGuide.guideKey}
+                  hi={isHi}
+                  busy={isProcessingTurn}
+                  reply={(text) => void submitTypedTurn(text)}
+                  initialStepIndex={activeGuide.stepIndex}
+                  initialClosed={activeGuide.closed}
+                  onProgressChange={(stepIdx, isClosed) =>
+                    void updateGuideProgress(stepIdx, isClosed)
+                  }
+                />
+              )}
+
             <div ref={threadEndRef} />
           </section>
         )}

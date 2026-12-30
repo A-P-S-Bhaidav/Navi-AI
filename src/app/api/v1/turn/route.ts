@@ -1,4 +1,10 @@
 import { filingHelp } from '@/server/filingHelp';
+import { getActivePortalAssistanceManager } from '@/portal/portalAdapter';
+import {
+  buildCorrectionPreparationDraft,
+  buildServicePreparationDraft,
+  getActiveAgenticPortalRuntime,
+} from '@/portal/agenticTools';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { applyExtractedTurn, projectCaseState } from '@/domain/engine';
@@ -661,6 +667,98 @@ export async function POST(req: NextRequest) {
 
       // --- 1. CONTROL ---
       if (decision.kind === 'control') {
+        if (decision.controlAction === 'stop_or_pause') {
+          const enText =
+            'Stopped. Your current progress is saved—let me know when you want to continue.';
+          const hiText =
+            'रोक दिया गया है। आपकी मौजूदा प्रगति सुरक्षित है—जब चाहें आगे बढ़ें।';
+          const override = buildNonPackProjection({
+            baseState: ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            locale: ctx.session.state.locale,
+            isSimulatedProvider: isSimulatedSpeechEnv,
+            overlineEn: 'PAUSED',
+            overlineHi: 'रोका गया',
+            headlineEn: enText,
+            headlineHi: hiText,
+            subtextEn: '',
+            subtextHi: '',
+            conciseSpeechEn: '',
+            conciseSpeechHi: '',
+            maskedUtterance: screened.visibleText,
+          });
+          baseThread.overrideProjection = override;
+          return commitOrchestratedTurn({
+            updatedState: {
+              ...ctx.session.state,
+              revision: nextRev,
+              responseId: nextRespId,
+              lastMaskedUtterance: screened.visibleText,
+            },
+            resolvedPackModule: ctx.packModule,
+            assistantMessage: {
+              responseId: nextRespId,
+              decisionKind: 'control',
+              textEn: enText,
+              textHi: hiText,
+              conciseSpeechEn: '',
+              conciseSpeechHi: '',
+            },
+          });
+        }
+
+        if (decision.controlAction === 'repeat_last_reply') {
+          // Find the most recent assistant message before this user turn (0 LLM calls!)
+          const prevAssistant = [...baseThread.messages]
+            .slice(0, -1)
+            .reverse()
+            .find((m) => m.role === 'assistant');
+          const enText =
+            prevAssistant?.textEn ??
+            'No earlier reply in this session yet—ask a question or tell me which paperwork you need help with.';
+          const hiText =
+            prevAssistant?.textHi ??
+            'इस सत्र में अभी कोई पिछला उत्तर नहीं है—कृपया अपना सवाल पूछें।';
+          const speechEn = prevAssistant?.conciseSpeechEn || enText;
+          const speechHi = prevAssistant?.conciseSpeechHi || hiText;
+          const override = buildNonPackProjection({
+            baseState: ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            locale: ctx.session.state.locale,
+            isSimulatedProvider: isSimulatedSpeechEnv,
+            overlineEn: 'REPEATED REPLY',
+            overlineHi: 'दोहराया गया उत्तर',
+            headlineEn: enText.slice(0, 140),
+            headlineHi: hiText.slice(0, 140),
+            subtextEn: enText,
+            subtextHi: hiText,
+            conciseSpeechEn: speechEn,
+            conciseSpeechHi: speechHi,
+            maskedUtterance: screened.visibleText,
+          });
+          baseThread.overrideProjection = override;
+          return commitOrchestratedTurn({
+            updatedState: {
+              ...ctx.session.state,
+              revision: nextRev,
+              responseId: nextRespId,
+              lastMaskedUtterance: screened.visibleText,
+            },
+            resolvedPackModule: ctx.packModule,
+            assistantMessage: {
+              responseId: nextRespId,
+              decisionKind: 'control',
+              textEn: enText,
+              textHi: hiText,
+              conciseSpeechEn: speechEn,
+              conciseSpeechHi: speechHi,
+              helpControl: prevAssistant?.helpControl,
+            },
+          });
+        }
+
         if (decision.controlAction === 'mute_voice') {
           baseThread.voiceMutedByCommand = true;
           const enText =
@@ -808,29 +906,166 @@ export async function POST(req: NextRequest) {
       }
 
       if (guide) {
-        if (guide.control === 'pan' || guide.control === 'aadhaar') {
+        let correctionBanner: ReturnType<typeof buildNonPackProjection>['correctionBanner'] = null;
+        let revokeOldResponses = false;
+        let updatedMultiTask = ctx.session.multiTask;
+
+        if (guide.setGuidanceOnlyLock !== undefined) {
+          baseThread.guidanceOnlyLock = guide.setGuidanceOnlyLock;
+          if (guide.setGuidanceOnlyLock) {
+            getActivePortalAssistanceManager().revokePairingsForSession(ctx.sessionHash);
+            getActiveAgenticPortalRuntime().cancelActiveGrantsForSession(ctx.sessionHash);
+            if (baseThread.livePortalState) {
+              baseThread.livePortalState = {
+                ...baseThread.livePortalState,
+                connected: false,
+                hasApprovedFieldPreview: false,
+              };
+            }
+          }
+        }
+
+        if (guide.withdrawPreviousTarget) {
+          revokeOldResponses = true;
+          getActivePortalAssistanceManager().revokePairingsForSession(ctx.sessionHash);
+          getActiveAgenticPortalRuntime().cancelActiveGrantsForSession(ctx.sessionHash);
+          baseThread.livePortalState = null;
+          if (baseThread.activeDraft) {
+            baseThread.activeDraft = { ...baseThread.activeDraft, status: 'withdrawn' };
+          }
+          if (updatedMultiTask) {
+            updatedMultiTask = structuredClone(updatedMultiTask);
+            const activeT = updatedMultiTask.tasks[updatedMultiTask.activeTaskId];
+            if (activeT) activeT.exportBlocked = true;
+          }
+          correctionBanner = {
+            badgeEn: 'PREVIOUS ADVICE WITHDRAWN',
+            badgeHi: 'पुरानी सलाह वापस ली गई',
+            textEn:
+              guide.withdrawPreviousTarget === 'pan'
+                ? 'Earlier PAN name-correction guide, draft, audio and actions were withdrawn.'
+                : 'Earlier Aadhaar guide and draft were withdrawn.',
+            textHi:
+              guide.withdrawPreviousTarget === 'pan'
+                ? 'पैन नाम सुधार की पुरानी गाइड, मसौदा, ऑडियो और क्रियाएँ निरस्त कर दी गई हैं।'
+                : 'पुरानी आधार गाइड और मसौदा निरस्त कर दिए गए हैं।',
+          };
+        }
+
+        if (guide.closeActiveGuide) {
+          baseThread.activeGuide = null;
+        }
+
+        if (guide.activateGuide === 'pan' || guide.activateGuide === 'aadhaar') {
+          const gKey = guide.activateGuide;
+          const keepSameOpenGuide =
+            baseThread.activeGuide &&
+            !baseThread.activeGuide.closed &&
+            baseThread.activeGuide.guideKey === gKey &&
+            !guide.withdrawPreviousTarget;
+
+          baseThread.activeGuide = {
+            guideKey: gKey,
+            stepIndex: keepSameOpenGuide ? baseThread.activeGuide!.stepIndex : 0,
+            totalSteps: gKey === 'pan' ? 6 : 3,
+            closed: false,
+            taskRevision: keepSameOpenGuide ? baseThread.activeGuide!.taskRevision : nextRev,
+            updatedAtMs: nowMs,
+          };
+          baseThread.activeDraft = buildCorrectionPreparationDraft({
+            target: gKey,
+            taskRevision: nextRev,
+            referenceDocConfirmed: guide.referenceDocConfirmed ?? null,
+          });
+          baseThread.activeGoal =
+            gKey === 'pan'
+              ? {
+                  type: 'pack',
+                  id: 'in-pan-individual-correction',
+                  labelEn: 'PAN name correction',
+                  labelHi: 'पैन में नाम सुधार',
+                  variant: 'individual_correction',
+                }
+              : {
+                  type: 'research',
+                  id: 'uidai-aadhaar-name-update',
+                  labelEn: 'Aadhaar name update options',
+                  labelHi: 'आधार नाम अपडेट के विकल्प',
+                  variant: 'name_update_route_verification',
+                };
           baseThread.pendingClarification = null;
         }
+
+        if (guide.leaveCorrectionForProcedure) {
+          baseThread.activeDraft = null;
+          baseThread.pendingClarification = null;
+          // Retain only facts confirmed relevant (clear name-mismatch tags)
+          for (const key of Object.keys(baseThread.scopedFacts)) {
+            const fact = baseThread.scopedFacts[key];
+            if (fact && fact.spellingNote === 'mismatched') {
+              delete baseThread.scopedFacts[key];
+            }
+          }
+          baseThread.activeGoal =
+            guide.leaveCorrectionForProcedure === 'new_pan'
+              ? {
+                  type: 'research',
+                  id: 'new_pan_india',
+                  labelEn: 'First-time PAN application (Form 49A)',
+                  labelHi: 'पहली बार नया पैन आवेदन (Form 49A)',
+                }
+              : guide.leaveCorrectionForProcedure === 'pan_aadhaar_link'
+                ? {
+                    type: 'research',
+                    id: 'pan_aadhaar_link_india',
+                    labelEn: 'PAN–Aadhaar linking',
+                    labelHi: 'पैन–आधार लिंकिंग',
+                  }
+                : {
+                    type: 'research',
+                    id: 'aadhaar_address_update_india',
+                    labelEn: 'Record update',
+                    labelHi: 'दस्तावेज़ विवरण अपडेट',
+                  };
+        }
+
         baseThread.overrideProjection = buildNonPackProjection({
           baseState: ctx.session.state,
-          revision: nextRev, responseId: nextRespId,
-          locale: ctx.session.state.locale, isSimulatedProvider: isSimulatedSpeechEnv,
-          overlineEn: 'Navi AI', overlineHi: 'Navi AI',
-          headlineEn: guide.en, headlineHi: guide.hi,
-          subtextEn: '', subtextHi: '',
-          conciseSpeechEn: guide.en, conciseSpeechHi: guide.hi,
+          revision: nextRev,
+          responseId: nextRespId,
+          locale: ctx.session.state.locale,
+          isSimulatedProvider: isSimulatedSpeechEnv,
+          overlineEn: 'Navi AI',
+          overlineHi: 'Navi AI',
+          headlineEn: guide.en,
+          headlineHi: guide.hi,
+          subtextEn: '',
+          subtextHi: '',
+          conciseSpeechEn: guide.en,
+          conciseSpeechHi: guide.hi,
           maskedUtterance: screened.visibleText,
+          correctionBanner,
         });
         return commitOrchestratedTurn({
           updatedState: {
-            ...ctx.session.state, revision: nextRev, responseId: nextRespId,
+            ...ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
             lastMaskedUtterance: screened.visibleText,
           },
+          updatedMultiTask,
           resolvedPackModule: ctx.packModule,
+          revokeOldPermittedResponses: revokeOldResponses,
           assistantMessage: {
-            responseId: nextRespId, decisionKind: routeKind,
-            textEn: guide.en, textHi: guide.hi,
-            helpControl: guide.control, hasChecklist: false,
+            responseId: nextRespId,
+            decisionKind: routeKind,
+            textEn: guide.en,
+            textHi: guide.hi,
+            conciseSpeechEn: guide.en,
+            conciseSpeechHi: guide.hi,
+            helpControl: guide.control,
+            citations: guide.citations,
+            hasChecklist: false,
           },
         });
       }
@@ -839,6 +1074,7 @@ export async function POST(req: NextRequest) {
       if (decision.kind === 'general_answer') {
         const genRes = await runGeneralAnswerDecision({
           config: ctx.config,
+          capabilities: ctx.capabilities,
           intentText: screened.intentText,
           locale: ctx.session.state.locale,
           thread: baseThread,
@@ -1015,6 +1251,12 @@ export async function POST(req: NextRequest) {
         let updatedMultiTask = ctx.session.multiTask;
 
         if (decision.invalidatesServiceVariant) {
+          getActivePortalAssistanceManager().revokePairingsForSession(ctx.sessionHash);
+          getActiveAgenticPortalRuntime().cancelActiveGrantsForSession(ctx.sessionHash);
+          baseThread.activeGuide = null;
+          if (baseThread.activeDraft) {
+            baseThread.activeDraft = { ...baseThread.activeDraft, status: 'withdrawn' };
+          }
           correctionBanner = {
             badgeEn: 'PREVIOUS ADVICE WITHDRAWN',
             badgeHi: 'पुरानी सलाह वापस ली गई',
@@ -1151,28 +1393,82 @@ export async function POST(req: NextRequest) {
       // --- 5. PORTAL ACTION ("Can you file this?" / "Submit it for me") ---
       if (decision.kind === 'portal_action') {
         const activeGoal = baseThread.activeGoal;
+        if (!activeGoal) {
+          const askEn =
+            'Which application are you working on? Tell me the service first—I can help prepare a private checklist and explain the official portal steps. Nothing has been sent.';
+          const askHi =
+            'आप कौन सा आवेदन भर रहे हैं? पहले सेवा बताएँ—मैं निजी तैयारी सूची बनाने और आधिकारिक पोर्टल के चरण समझाने में मदद कर सकता हूँ। अभी कुछ नहीं भेजा गया है।';
+          baseThread.overrideProjection = buildNonPackProjection({
+            baseState: ctx.session.state,
+            revision: nextRev,
+            responseId: nextRespId,
+            locale: ctx.session.state.locale,
+            isSimulatedProvider: isSimulatedSpeechEnv,
+            overlineEn: 'ONE QUICK QUESTION',
+            overlineHi: 'एक आवश्यक स्पष्टीकरण',
+            headlineEn: askEn,
+            headlineHi: askHi,
+            subtextEn: askEn,
+            subtextHi: askHi,
+            conciseSpeechEn: askEn,
+            conciseSpeechHi: askHi,
+            maskedUtterance: screened.visibleText,
+          });
+          return commitOrchestratedTurn({
+            updatedState: {
+              ...ctx.session.state,
+              revision: nextRev,
+              responseId: nextRespId,
+              lastMaskedUtterance: screened.visibleText,
+            },
+            resolvedPackModule: ctx.packModule,
+            assistantMessage: {
+              responseId: nextRespId,
+              decisionKind: 'clarify',
+              textEn: askEn,
+              textHi: askHi,
+              conciseSpeechEn: askEn,
+              conciseSpeechHi: askHi,
+            },
+          });
+        }
+
         const activeMod =
-          activeGoal?.type === 'pack' && ctx.registry
+          activeGoal.type === 'pack' && ctx.registry
             ? ctx.registry.resolve({ serviceId: activeGoal.id }) ?? ctx.packModule
-            : activeGoal?.id === 'in-passport-adult-fresh' ||
-                activeGoal?.id === 'passport_reissue_india'
+            : activeGoal.id === 'in-passport-adult-fresh' ||
+                activeGoal.id === 'passport_reissue_india'
               ? ctx.registry?.resolve({ serviceId: 'in-passport-adult-fresh' }) ?? ctx.packModule
               : null;
 
         const officialUrl =
           activeMod?.metadata.officialPortal?.url ??
-          (activeGoal?.id?.includes('passport') ? 'https://www.passportindia.gov.in/' : null);
+          (activeGoal.id.includes('passport') ? 'https://www.passportindia.gov.in/' : null);
         const userStepEn =
           activeMod?.metadata.officialPortal?.userCompletesEn ??
           'Sign in on the official government portal yourself, verify your form entries and attachments, and complete final submission.';
         const userStepHi =
           activeMod?.metadata.officialPortal?.userCompletesHi ??
           'आधिकारिक सरकारी पोर्टल पर स्वयं साइन-इन करें, विवरण व दस्तावेज़ जांचें और अंतिम आवेदन जमा करें।';
-        const labelEn = activeGoal?.labelEn ?? 'this application';
-        const labelHi = activeGoal?.labelHi ?? 'इस आवेदन';
+        const labelEn = activeGoal.labelEn;
+        const labelHi = activeGoal.labelHi;
 
-        const enMsg = `Your preparation draft for ${labelEn} is ready—nothing has been sent. Live third-party filing is not supported for this authority (0 portal writes). Next step you complete on the verified portal${officialUrl ? ` (${officialUrl})` : ''}: ${userStepEn}`;
-        const hiMsg = `${labelHi} के लिए आपका तैयारी ड्राफ्ट तैयार है—कहीं भी कुछ भेजा नहीं गया है। इस सरकारी पोर्टल पर सीधा थर्ड-पार्टी सबमिशन समर्थित नहीं है (0 पोर्टल राइट्स)। आधिकारिक पोर्टल${officialUrl ? ` (${officialUrl})` : ''} पर आपका अगला कदम: ${userStepHi}`;
+        const assertedDocsEn = Object.values(baseThread.scopedFacts)
+          .filter((f) => f.status === 'asserted')
+          .map((f) => `${f.docType.replace(/_/g, ' ')} (${f.owner})`);
+
+        baseThread.activeDraft = buildServicePreparationDraft({
+          serviceId: activeGoal.id,
+          serviceTitleEn: labelEn,
+          serviceTitleHi: labelHi,
+          environment: ctx.capabilities.policy,
+          taskRevision: nextRev,
+          documentsAvailableEn: assertedDocsEn,
+          overridePracticeOrigin: ctx.config.practicePortalOrigin,
+        });
+
+        const enMsg = `Your private preparation draft for ${labelEn} is ready below—nothing has been sent. Direct government filing is not enabled for this authority (0 portal writes). Next step you complete on the verified portal${officialUrl ? ` (${officialUrl})` : ''}: ${userStepEn}`;
+        const hiMsg = `${labelHi} के लिए आपका निजी तैयारी मसौदा नीचे तैयार है—कहीं भी कुछ भेजा नहीं गया है। इस सरकारी पोर्टल पर सीधा थर्ड-पार्टी सबमिशन समर्थित नहीं है (0 पोर्टल राइट्स)। आधिकारिक पोर्टल${officialUrl ? ` (${officialUrl})` : ''} पर आपका अगला कदम: ${userStepHi}`;
 
         const override = buildNonPackProjection({
           baseState: ctx.session.state,

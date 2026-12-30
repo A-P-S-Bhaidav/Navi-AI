@@ -14,6 +14,10 @@ import type { ServerConfig } from './config';
 import type { DeploymentCapabilities } from './policy';
 import type { ServiceRegistry } from '@/services/registry';
 import type { LoadedServiceModule } from '@/services/packLoader';
+import {
+  resolveAuthoritativeSessionCapabilities,
+  type PreparationDraftArtifact,
+} from '@/portal/agenticTools';
 
 export type TurnDecision =
   | {
@@ -21,6 +25,7 @@ export type TurnDecision =
       controlAction:
         | 'mute_voice'
         | 'stop_or_pause'
+        | 'repeat_last_reply'
         | 'resume_previous_case'
         | 'switch_language'
         | 'clear_hint';
@@ -109,6 +114,34 @@ export interface ScopedDocumentMention {
   updatedAtRevision: number;
 }
 
+export interface ActiveGuideState {
+  guideKey: 'pan' | 'aadhaar';
+  stepIndex: number;
+  totalSteps: number;
+  closed: boolean;
+  taskRevision: number;
+  updatedAtMs: number;
+}
+
+export interface LivePortalSyncState {
+  connected: boolean;
+  nonce: string | null;
+  pairedTabId: number | null;
+  tabOrigin: string | null;
+  originMatches: boolean;
+  formVersion: string | null;
+  formVersionMatches: boolean;
+  screenId: 'signin' | 'step_1' | 'step_2' | 'practice_receipt' | 'unrecognized' | null;
+  observedStepIndex: number | null;
+  pausedReason: 'signin' | 'otp_or_token' | 'declaration' | 'payment' | 'captcha' | 'origin_or_version_mismatch' | null;
+  publicErrorCode: 'branch_required' | null;
+  dirtyFieldKeys: string[];
+  hasApprovedFieldPreview: boolean;
+  nextInstructionEn: string | null;
+  nextInstructionHi: string | null;
+  updatedAtMs: number;
+}
+
 export interface ConversationThreadState {
   messages: ThreadChatMessage[];
   /** Currently active built-in or researched goal, or null when in plain general chat */
@@ -146,6 +179,14 @@ export interface ConversationThreadState {
       };
   scopedFacts: Record<string, ScopedDocumentMention>;
   voiceMutedByCommand: boolean;
+  /** Respects "Only explain this. Don't touch anything." across all turns until explicitly unlocked */
+  guidanceOnlyLock?: boolean;
+  /** Persistent task-scoped guide state surviving follow-ups, language switches, and pop-outs */
+  activeGuide?: ActiveGuideState | null;
+  /** Real task-scoped reviewable preparation draft artifact (never claimed ready before created) */
+  activeDraft?: PreparationDraftArtifact | null;
+  /** Live paired portal tab observation state in controlled environments */
+  livePortalState?: LivePortalSyncState | null;
   /** Override projection when last turn was general chat, clarification, or dynamic research */
   overrideProjection: CaseProjection | null;
 }
@@ -158,6 +199,10 @@ export function createInitialConversationThread(): ConversationThreadState {
     pendingClarification: null,
     scopedFacts: {},
     voiceMutedByCommand: false,
+    guidanceOnlyLock: false,
+    activeGuide: null,
+    activeDraft: null,
+    livePortalState: null,
     overrideProjection: null,
   };
 }
@@ -328,9 +373,9 @@ function detectExplicitApplicationGoal(intentText: string): {
     return { goalId: 'in-pan-individual-correction', isReissueCorrection: false };
   }
 
-  // Explicit Passport goal ("need a passport", "apply for a passport", "want a fresh passport", "for my passport")
+  // Explicit Passport goal ("need a passport", "apply for a passport", "want a fresh passport", "for my passport", "submit my passport form")
   if (
-    /\b(?:need|want|apply(?:ing)?\s+for|get(?:ting)?|for\s+my|make|banwana)\s+(?:a\s+|an\s+|my\s+)?(?:fresh\s+|new\s+|first\s+)?passport\b|\b(?:fresh|first|new)\s+passport\b|(?<![\p{L}\p{N}\p{M}])पासपोर्ट\s+(?:बनवाना|चाहिए|के\s+लिए|आवेदन)(?![\p{L}\p{N}\p{M}])/iu.test(
+    /\b(?:need|want|apply(?:ing)?\s+for|get(?:ting)?|for\s+my|make|banwana|file|submit)\s+(?:a\s+|an\s+|my\s+)?(?:fresh\s+|new\s+|first\s+)?passport(?:\s+(?:form|application))?\b|\b(?:fresh|first|new)\s+passport\b|(?<![\p{L}\p{N}\p{M}])पासपोर्ट\s+(?:बनवाना|चाहिए|के\s+लिए|आवेदन|फ़ॉर्म)(?![\p{L}\p{N}\p{M}])/iu.test(
       intentText,
     )
   ) {
@@ -361,9 +406,19 @@ export function classifyGeneralModeTurn(params: {
   const lower = text.toLowerCase();
   const { thread } = params;
 
-  // 1. Immediate voice mute / privacy control
+  // 1. Immediate voice mute / privacy control & short voice interruptions ("Stop", "Read that again")
   if (isImmediateVoiceMuteCommand(text)) {
     return { kind: 'control', controlAction: 'mute_voice' };
+  }
+  if (/^(?:stop(?:\s+(?:it|that|now|speaking|talking))?|रोकें|रुकें|बस\s+करो)$/iu.test(text)) {
+    return { kind: 'control', controlAction: 'stop_or_pause' };
+  }
+  if (
+    /^(?:read\s+(?:that|it)\s+again|repeat\s+(?:that|it|the\s+last\s+(?:step|reply|answer))|say\s+(?:that|it)\s+again|फिर\s+से\s+(?:पढ़ो|सुनाओ|बोलो)|दोबारा\s+(?:सुनाओ|पढ़ो))$/iu.test(
+      text,
+    )
+  ) {
+    return { kind: 'control', controlAction: 'repeat_last_reply' };
   }
 
   // 2. Resume paused / previous case ("Continue my previous case", "Now continue with my passport", "Back to passport")
@@ -640,13 +695,13 @@ export function classifyGeneralModeTurn(params: {
 
   // 14. Unfamiliar public paperwork / regional scheme / official process research!
   const looksLikePaperworkResearch =
-    /(?<![\p{L}\p{N}\p{M}])(renew|licence|license|register\s+a?\s*birth|birth\s+registration|transcript|rti|right\s+to\s+information|british\s+passport|uk\s+passport|gov\.uk|employer['’]?s?\s+travel|reimbursement|certificate|municipal|replacement\s+library\s+card|library\s+card|fee|cost\s+today|पंजीकरण|लाइसेंस|ट्रांसक्रिप्ट|आरटीआई)(?![\p{L}\p{N}\p{M}])/iu.test(
+    /(?<![\p{L}\p{N}\p{M}])(renew|licence|license|register\s+a?\s*birth|birth\s+registration|transcript|rti|right\s+to\s+information|british\s+passport|uk\s+passport|gov\.uk|employer['’]?s?\s+travel|reimbursement|certificate|municipal|replacement\s+library\s+card|library\s+card|fee|cost\s+today|new\s+pan|first(?:-|\s+)time\s+pan|form\s*49a|link(?:ing)?\s+pan|pan[- ]aadhaar\s+link|update\s+(?:my\s+)?aadhaar\s+address|aadhaar\s+address|पंजीकरण|लाइसेंस|ट्रांसक्रिप्ट|आरटीआई|नया\s+पैन)(?![\p{L}\p{N}\p{M}])/iu.test(
       text,
     );
 
   if (looksLikePaperworkResearch) {
     const namesDifferentService =
-      /\b(driving\s+licen[cs]e|karnataka|birth|pune|jaipur|university\s+transcript|rti|uk\s+passport|british\s+passport|employer['’]?s?\s+travel|library\s+card)\b/iu.test(
+      /\b(driving\s+licen[cs]e|karnataka|birth|pune|jaipur|university\s+transcript|rti|uk\s+passport|british\s+passport|employer['’]?s?\s+travel|library\s+card|new\s+pan|form\s*49a|link(?:ing)?\s+pan|aadhaar\s+address)\b/iu.test(
         text,
       );
     if (!thread.activeGoal || thread.activeGoal.type === 'research' || namesDifferentService) {
@@ -783,6 +838,7 @@ export function createServerPublicResearcher(
  */
 export async function runGeneralAnswerDecision(params: {
   config: ServerConfig;
+  capabilities?: DeploymentCapabilities;
   intentText: string;
   locale: Locale;
   thread: ConversationThreadState;
@@ -794,9 +850,29 @@ export async function runGeneralAnswerDecision(params: {
     textEn: m.textEn,
     textHi: m.textHi,
   }));
+  const capSummary = params.capabilities
+    ? resolveAuthoritativeSessionCapabilities({
+        environment: params.capabilities.policy,
+        allowLocalDocumentReview: params.capabilities.allowLocalDocumentReview,
+        allowPortalGuidance: params.capabilities.allowPortalGuidance,
+        allowExtensionPairing: params.capabilities.allowExtensionPairing,
+        allowPracticePortalSimulator: params.capabilities.allowPracticePortalSimulator,
+        activeServiceId: params.thread.activeGoal?.id ?? null,
+        hasActivePreparationDraft: Boolean(
+          params.thread.activeDraft && params.thread.activeDraft.status === 'active',
+        ),
+        guidanceOnlyLocked: Boolean(params.thread.guidanceOnlyLock),
+        pairedTabConnected: Boolean(params.thread.livePortalState?.connected),
+        pairedTabOriginMatches: Boolean(params.thread.livePortalState?.originMatches),
+        pairedFormVersionMatches: Boolean(params.thread.livePortalState?.formVersionMatches),
+        hasApprovedFieldPreview: Boolean(params.thread.livePortalState?.hasApprovedFieldPreview),
+      }).summaryEn
+    : undefined;
+
   return answerGeneralQuestion(params.config, cleanPrompt, {
     locale: params.locale,
     recentHistory,
+    capabilityContextEn: capSummary,
     signal: params.signal,
   });
 }

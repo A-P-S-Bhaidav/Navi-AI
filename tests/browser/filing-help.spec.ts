@@ -84,3 +84,90 @@ test('Hindi correction stays readable on a narrow screen with pop-ups blocked', 
   await expect(card.locator('a')).toHaveAttribute('href', 'https://uidai.gov.in/');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('guide persists across mid-step questions, capability checks, language switches, and math detours, then withdraws cleanly on PAN->Aadhaar target switch', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const send = async (text: string) => {
+    await page.locator('textarea.composer-textarea').fill(text);
+    await page.locator('button.composer-send-btn').click();
+  };
+  const answer = page.locator('.turn-assistant').last();
+
+  // 1. Polarity confirmation ("My Aadhaar spelling is right.") -> confirms PAN target, never corrects Aadhaar
+  await send('My name is different on two papers.');
+  await expect(answer).toContainText('Which two documents');
+  await send('Aadhaar and PAN');
+  await expect(answer).toContainText('Which record needs the name correction?');
+  await send('My Aadhaar spelling is right.');
+  await expect(answer).toContainText('do you want to correct your PAN');
+  await page.getByRole('button', { name: 'Correct PAN' }).click();
+
+  // 2. Real reviewable private preparation draft artifact & 6-step PAN guide appear
+  const draft = page.getByTestId('private-preparation-draft');
+  await expect(draft).toContainText('PAN Name Correction — Private Preparation Draft');
+  const card = page.locator('.filing-guide');
+  await expect(card).toContainText('Step 1 / 6');
+
+  // Advance to Step 3 / 6
+  await card.getByText('Next step').click();
+  await card.getByText('Next step').click();
+  await expect(card).toContainText('Step 3 / 6');
+
+  // 3. Mid-step evidence question ("What if I only have my school certificate?") cites Rule 114(4) and preserves Step 3 / 6!
+  await send('What if I only have my school certificate?');
+  await expect(answer).toContainText('Rule 114(4)');
+  await expect(card).toContainText('Step 3 / 6');
+
+  // 4. Capability lookup ("What all can you do?") reflects active PAN task & preserves Step 3 / 6
+  await send('What all can you do?');
+  await expect(answer).toContainText('Step 3 of 6');
+  await expect(card).toContainText('Step 3 / 6');
+
+  // 5. Unrelated arithmetic detour ("What is 17% of 850?") answers in place while preserving Step 3 / 6
+  await send('What is 17% of 850?');
+  await expect(answer).toContainText('144.5');
+  await expect(card).toContainText('Step 3 / 6');
+
+  // 6. Toggle Hindi and back to English — guide stays on Step 3 / 6
+  await page.locator('button.lang-btn').click();
+  await expect(card).toContainText('चरण 3 / 6');
+  await page.locator('button.lang-btn').click();
+  await expect(card).toContainText('Step 3 / 6');
+
+  // 7. Target reversal ("My PAN is correct, Aadhaar is wrong") withdraws PAN draft/advice and switches guide to UIDAI
+  await send('My PAN is correct, Aadhaar is wrong');
+  await expect(answer).toContainText('PREVIOUS ADVICE WITHDRAWN');
+  await expect(answer).toContainText('Confirmed target change to Aadhaar');
+  await expect(draft).toContainText('Aadhaar Name Update Route — Private Preparation Draft');
+  await expect(card).toContainText('Aadhaar update options');
+  await expect(card).toContainText('Step 1 / 3');
+  await expect(card.locator('a')).toHaveAttribute('href', 'https://uidai.gov.in/');
+});
+
+test('passport evidence using PAN and filing without connector keeps PAN as evidence and produces zero writes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const send = async (text: string) => {
+    await page.locator('textarea.composer-textarea').fill(text);
+    await page.locator('button.composer-send-btn').click();
+  };
+  const answer = page.locator('.turn-assistant').last();
+
+  await send("I'm applying for a passport using PAN");
+  await expect(answer).toContainText('first passport or a reissue');
+  await expect(page.locator('.filing-guide')).toHaveCount(0);
+
+  await send('First passport');
+  await expect(answer).toContainText('Passport');
+
+  await send('Can you file this?');
+  await expect(answer).toContainText('nothing has been sent');
+  await expect(answer).toContainText('0 portal writes');
+  await expect(page.getByTestId('private-preparation-draft')).toContainText(
+    'Private Preparation Draft',
+  );
+});

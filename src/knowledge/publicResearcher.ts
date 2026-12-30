@@ -134,6 +134,34 @@ export const EXTENDED_PUBLIC_AUTHORITIES: readonly ReviewedAuthorityEntry[] = [
     connector: 'https_registry',
     lastReviewed: '2026-12-29',
   },
+  {
+    authorityId: 'goi-itd-pan-services',
+    country: 'IN',
+    jurisdiction: 'India (Income Tax Department)',
+    departmentEn: 'Income Tax Department & UTIITSL PAN Services',
+    departmentHi: 'आयकर विभाग एवं UTIITSL पैन सेवाएँ',
+    allowedOrigins: ['https://www.incometax.gov.in', 'https://www.pan.utiitsl.com'],
+    permittedPathPrefixes: ['/'],
+    supportedMimeTypes: ['text/html', 'application/pdf'],
+    freshnessPolicy: 'stable_instructions',
+    revalidationSeconds: 43_200,
+    connector: 'https_registry',
+    lastReviewed: '2026-12-30',
+  },
+  {
+    authorityId: 'goi-uidai-aadhaar',
+    country: 'IN',
+    jurisdiction: 'India (UIDAI)',
+    departmentEn: 'Unique Identification Authority of India (UIDAI)',
+    departmentHi: 'भारतीय विशिष्ट पहचान प्राधिकरण (UIDAI)',
+    allowedOrigins: ['https://uidai.gov.in', 'https://myaadhaar.uidai.gov.in'],
+    permittedPathPrefixes: ['/'],
+    supportedMimeTypes: ['text/html', 'application/pdf'],
+    freshnessPolicy: 'volatile_advisory',
+    revalidationSeconds: 21_600,
+    connector: 'https_registry',
+    lastReviewed: '2026-12-30',
+  },
 ];
 
 // Official seed discovery catalog for known public procedures without hardcoded answers
@@ -181,6 +209,24 @@ const PUBLIC_DISCOVERY_SEEDS: ReadonlyArray<{
     match: /(?<![\p{L}\p{N}\p{M}])(driving\s+licen[cs]e|dl\s+renewal|renew.*licen[cs]e|ड्राइविंग\s+लाइसेंस)(?![\p{L}\p{N}\p{M}])/iu,
     authorityId: 'goi-morth-parivahan',
     urls: ['https://parivahan.gov.in/parivahan//en/content/driving-licence-0'],
+  },
+  {
+    procedureKey: 'new_pan_india',
+    match: /\b(?:apply\s+for\s+a?\s*new\s+pan|new\s+pan\s+card|first(?:-|\s+)time\s+pan|form\s*49a|instant\s+e-?pan)\b|नया\s+पैन/iu,
+    authorityId: 'goi-itd-pan-services',
+    urls: ['https://www.incometax.gov.in/iec/foportal/'],
+  },
+  {
+    procedureKey: 'pan_aadhaar_link_india',
+    match: /\b(?:link(?:ing)?\s+pan\s+(?:and|with|to)\s+aadhaar|link(?:ing)?\s+aadhaar\s+(?:and|with|to)\s+pan|pan[- ]aadhaar\s+link)\b|पैन.*आधार.*लिंक/iu,
+    authorityId: 'goi-itd-pan-services',
+    urls: ['https://www.incometax.gov.in/iec/foportal/'],
+  },
+  {
+    procedureKey: 'aadhaar_address_update_india',
+    match: /\b(?:update\s+(?:my\s+)?aadhaar\s+address|change\s+address\s+(?:in|on)\s+aadhaar|aadhaar\s+address\s+(?:update|change))\b|आधार.*पता.*(?:अपडेट|बदल)/iu,
+    authorityId: 'goi-uidai-aadhaar',
+    urls: ['https://uidai.gov.in/'],
   },
 ];
 

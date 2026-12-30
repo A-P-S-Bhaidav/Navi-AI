@@ -571,6 +571,7 @@ export async function answerGeneralQuestion(
   options: {
     locale: Locale;
     recentHistory?: readonly GeneralChatHistoryTurn[];
+    capabilityContextEn?: string;
     signal?: AbortSignal;
   },
 ): Promise<GeneralAnswerResult> {
@@ -613,6 +614,10 @@ export async function answerGeneralQuestion(
     ? `Recent conversation (redacted):\n${historyContext}\n\nCurrent user request (preferred locale=${options.locale}):\n${sanitized}`
     : `Current user request (preferred locale=${options.locale}):\n${sanitized}`;
 
+  const systemPrompt = options.capabilityContextEn
+    ? `${GENERAL_ASSISTANT_SYSTEM_PROMPT}\n6. Authoritative session capability boundary (never promise actions beyond this): ${options.capabilityContextEn}`
+    : GENERAL_ASSISTANT_SYSTEM_PROMPT;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeouts.extractMs);
   options.signal?.addEventListener('abort', () => controller.abort(), { once: true });
@@ -639,7 +644,7 @@ export async function answerGeneralQuestion(
           'x-goog-api-key': config.extractor.geminiApiKey,
         },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: GENERAL_ASSISTANT_SYSTEM_PROMPT }] },
+          systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: promptBody }] }],
           generationConfig: {
             temperature: 0.2,
@@ -711,7 +716,7 @@ export async function answerGeneralQuestion(
         max_tokens: 700,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: GENERAL_ASSISTANT_SYSTEM_PROMPT },
+          { role: 'system', content: systemPrompt },
           { role: 'user', content: promptBody },
         ],
       }),

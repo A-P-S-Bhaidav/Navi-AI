@@ -43,18 +43,43 @@ const guides: Record<GuideKey, Guide> = {
   },
 };
 
-type Props = { control: GuideControl; hi: boolean; busy: boolean; reply: (text: string) => void };
+type Props = {
+  control: GuideControl;
+  hi: boolean;
+  busy: boolean;
+  reply: (text: string) => void;
+  initialStepIndex?: number;
+  initialClosed?: boolean;
+  onProgressChange?: (stepIndex: number, closed: boolean) => void;
+};
 type PictureWindow = { requestWindow: (options: { width: number; height: number }) => Promise<Window> };
 
-export function FilingGuide({ control, hi, busy, reply }: Props) {
+export function FilingGuide({
+  control,
+  hi,
+  busy,
+  reply,
+  initialStepIndex = 0,
+  initialClosed = false,
+  onProgressChange,
+}: Props) {
   const lang = hi ? 1 : 0;
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(initialStepIndex);
   const [panel, setPanel] = useState<Window | null>(null);
   const [blocked, setBlocked] = useState(false);
-  const [closed, setClosed] = useState(false);
+  const [closed, setClosed] = useState(initialClosed);
   const mounted = useRef(false);
   const opening = useRef(false);
   const child = useRef<Window | null>(null);
+
+  useEffect(() => {
+    setIndex(initialStepIndex);
+  }, [initialStepIndex]);
+
+  useEffect(() => {
+    setClosed(initialClosed);
+  }, [initialClosed]);
+
   useEffect(() => {
     mounted.current = true;
     const cleanup = () => {
@@ -69,22 +94,64 @@ export function FilingGuide({ control, hi, busy, reply }: Props) {
     };
   }, []);
 
-  if (control === 'verifyPair' || control === 'pickRecord') {
-    const choices: Pair[] = control === 'verifyPair'
-      ? [['Yes, Aadhaar and PAN', 'हाँ'], ['No', 'नहीं']]
-      : [['Correct PAN', 'पैन ठीक करें'], ['Correct Aadhaar', 'आधार ठीक करें']];
-    return <div className="turn-actions-row">{choices.map(option =>
-      <button key={option[0]} type="button" className="thread-action-btn"
-        disabled={busy} onClick={() => reply(option[lang])}>{option[lang]}</button>)}</div>;
+  if (
+    control === 'verifyPair' ||
+    control === 'pickRecord' ||
+    control === 'confirmPanTarget' ||
+    control === 'confirmAadhaarTarget'
+  ) {
+    const choices: Array<{ label: Pair; primary?: boolean }> =
+      control === 'verifyPair'
+        ? [
+            { label: ['Yes, Aadhaar and PAN', 'हाँ'], primary: true },
+            { label: ['No', 'नहीं'] },
+          ]
+        : control === 'confirmPanTarget'
+          ? [
+              { label: ['Correct PAN', 'पैन ठीक करें'], primary: true },
+              { label: ['Correct Aadhaar', 'आधार ठीक करें'] },
+            ]
+          : control === 'confirmAadhaarTarget'
+            ? [
+                { label: ['Correct Aadhaar', 'आधार ठीक करें'], primary: true },
+                { label: ['Correct PAN', 'पैन ठीक करें'] },
+              ]
+            : [
+                { label: ['Correct PAN', 'पैन ठीक करें'] },
+                { label: ['Correct Aadhaar', 'आधार ठीक करें'] },
+                { label: ["I'm not sure", 'पता नहीं'] },
+              ];
+    return (
+      <div className="turn-actions-row">
+        {choices.map((option) => (
+          <button
+            key={option.label[0]}
+            type="button"
+            className={`thread-action-btn${option.primary ? ' thread-action-primary' : ''}`}
+            disabled={busy}
+            onClick={() => reply(option.label[lang])}
+          >
+            {option.label[lang]}
+          </button>
+        ))}
+      </div>
+    );
   }
 
   const guide = guides[control];
-  const step = guide.steps[index]!;
-  const last = index === guide.steps.length - 1;
+  const safeIndex = Math.min(Math.max(0, index), guide.steps.length - 1);
+  const step = guide.steps[safeIndex]!;
+  const last = safeIndex === guide.steps.length - 1;
   const returnToChat = () => {
     child.current?.close();
     child.current = null;
     setPanel(null);
+  };
+
+  const commitProgress = (nextStep: number, nextClosed: boolean) => {
+    setIndex(nextStep);
+    setClosed(nextClosed);
+    onProgressChange?.(nextStep, nextClosed);
   };
 
   async function detach() {
@@ -122,24 +189,24 @@ export function FilingGuide({ control, hi, busy, reply }: Props) {
   }
 
   if (closed) return <button type="button" className="thread-action-btn"
-    onClick={() => { setIndex(0); setClosed(false); }}>{hi ? 'गाइड फिर खोलें' : 'Reopen guide'}</button>;
+    onClick={() => commitProgress(0, false)}>{hi ? 'गाइड फिर खोलें' : 'Reopen guide'}</button>;
 
   const content = (
     <section className="filing-guide" aria-label={guide.title[lang]} lang={hi ? 'hi' : 'en'}>
       <strong>{guide.title[lang]}</strong>
       <div aria-live="polite" aria-atomic="true">
-        <small>{hi ? 'चरण' : 'Step'} {index + 1} / {guide.steps.length}</small>
+        <small>{hi ? 'चरण' : 'Step'} {safeIndex + 1} / {guide.steps.length}</small>
         <p>{step[lang]}</p>
       </div>
       <a target="_blank" rel="noopener noreferrer" href={guide.url}>{guide.link[lang]}</a>
       <div className="filing-buttons">
-        {index > 0 && <button type="button" onClick={() => setIndex(index - 1)}>{hi ? 'पीछे' : 'Back'}</button>}
-        {!last && <button type="button" className="filing-next" onClick={() => setIndex(index + 1)}>
+        {safeIndex > 0 && <button type="button" onClick={() => commitProgress(safeIndex - 1, false)}>{hi ? 'पीछे' : 'Back'}</button>}
+        {!last && <button type="button" className="filing-next" onClick={() => commitProgress(safeIndex + 1, false)}>
           {hi ? 'अगला चरण' : 'Next step'}</button>}
         {panel
           ? <button type="button" onClick={returnToChat}>{hi ? 'चैट में लौटें' : 'Return to chat'}</button>
           : <button type="button" onClick={() => void detach()}>{hi ? 'गाइड अलग खोलें' : 'Pop out guide'}</button>}
-        <button type="button" onClick={() => { returnToChat(); setClosed(true); }}>
+        <button type="button" onClick={() => { returnToChat(); commitProgress(safeIndex, true); }}>
           {hi ? 'गाइड बंद करें' : 'End guide'}</button>
       </div>
       <small>{hi ? 'आप चरण बदलते हैं। Navi आधिकारिक साइट को देख या नियंत्रित नहीं कर सकती।'

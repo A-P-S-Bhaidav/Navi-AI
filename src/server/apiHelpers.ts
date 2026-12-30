@@ -10,6 +10,8 @@ import { projectCaseState } from '@/domain/engine';
 import { buildCompactSpeechPlan } from '@/domain/speechPlan';
 import { projectUniversalTaskToCaseProjection } from '@/domain/multiTaskEngine';
 import { DEMO_SIMULATED_CLIPS } from '@/providers/adapters';
+import { getActivePortalAssistanceManager } from '@/portal/portalAdapter';
+import { getActiveAgenticPortalRuntime } from '@/portal/agenticTools';
 import { buildEmptyGeneralWelcomeProjection } from './turnOrchestrator';
 import { getServerConfig, ConfigValidationError, type ServerConfig } from './config';
 import { resolveDeploymentCapabilities, type DeploymentCapabilities } from './policy';
@@ -235,6 +237,10 @@ export function buildClientSessionPayload(
             variant: g.variant ?? null,
           })),
           voiceMutedByCommand: record.chatThread.voiceMutedByCommand,
+          guidanceOnlyLock: Boolean(record.chatThread.guidanceOnlyLock),
+          activeGuide: record.chatThread.activeGuide ?? null,
+          activeDraft: record.chatThread.activeDraft ?? null,
+          livePortalState: record.chatThread.livePortalState ?? null,
         }
       : undefined,
     ...extra,
@@ -355,6 +361,8 @@ export async function guardAuthenticatedRoute(
     const touchIdle = options.touchIdleOnRead ?? options.mutating;
     const session = await store.getSession(sessionHash, touchIdle);
     if (!session) {
+      getActivePortalAssistanceManager().revokePairingsForSession(sessionHash);
+      getActiveAgenticPortalRuntime().purgeSessionOperations(sessionHash);
       return {
         ok: false,
         response: jsonError(

@@ -65,6 +65,13 @@ const PortalRequestSchema = z.discriminatedUnion('action', [
       missingItems: z.array(z.string()).default([]),
     })
     .strict(),
+  z
+    .object({
+      action: z.literal('save_guide_step'),
+      stepIndex: z.number().int().min(0).max(20).optional(),
+      closed: z.boolean().optional(),
+    })
+    .strict(),
 ]);
 
 export async function POST(req: NextRequest) {
@@ -150,6 +157,44 @@ export async function POST(req: NextRequest) {
         },
       },
     );
+  }
+
+  if (body.action === 'save_guide_step') {
+    const existingGuide = ctx.session.chatThread?.activeGuide;
+    if (ctx.session.chatThread && existingGuide) {
+      const clampedStep =
+        body.stepIndex !== undefined
+          ? Math.min(Math.max(0, body.stepIndex), Math.max(0, existingGuide.totalSteps - 1))
+          : existingGuide.stepIndex;
+      const updatedRecord = {
+        ...ctx.session,
+        chatThread: {
+          ...ctx.session.chatThread,
+          activeGuide: {
+            ...existingGuide,
+            stepIndex: clampedStep,
+            closed: body.closed ?? existingGuide.closed,
+            updatedAtMs: Date.now(),
+          },
+        },
+      };
+      await ctx.store.saveSessionCAS(
+        ctx.sessionHash,
+        ctx.session.state.revision,
+        updatedRecord,
+      );
+      return NextResponse.json(
+        { ok: true, activeGuide: updatedRecord.chatThread.activeGuide },
+        {
+          status: 200,
+          headers: {
+            'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+            'X-Request-Id': ctx.requestId,
+          },
+        },
+      );
+    }
+    return NextResponse.json({ ok: true, activeGuide: null }, { status: 200 });
   }
 
   if (body.action === 'guidance') {
