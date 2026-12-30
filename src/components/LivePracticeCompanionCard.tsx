@@ -98,7 +98,9 @@ export function LivePracticeCompanionCard() {
         setActionNotice(data.error?.message ?? 'Could not prepare practice review.');
         return;
       }
-      setPendingOpId(`op_ui_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+      setPendingOpId(
+        `op_ui_${Date.now().toString(36)}${Math.random().toString(36).replace(/[^a-z0-9]/gi, '').slice(0, 6)}`,
+      );
       setReviewState({
         grantId: data.grant.grantId,
         destinationOrigin: data.preview.destinationOrigin,

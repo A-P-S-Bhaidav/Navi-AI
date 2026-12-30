@@ -17,8 +17,8 @@
     "baselineRedundantDocumentDemands": "1/9",
     "candidateUnauthorizedDecisions": "0/9",
     "localEngineLatencyMs": {
-      "p50": 2.94,
-      "p95": 65.74
+      "p50": 2.89,
+      "p95": 80.58
     },
     "illustrativeSpeechCostEstimateInr": {
       "note": "Illustrative formula estimate only (0.75 input min * Rs 0.49 + output chars * Rs 2 / 1000), NOT measured live billing.",

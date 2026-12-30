@@ -2058,12 +2058,23 @@ dialog::backdrop {
   .composer-tool-text {
     display: none;
   }
+  .brand-group {
+    gap: 0.45rem;
+  }
+  .brand-wordmark {
+    font-size: 1.15rem;
+  }
   .header-actions {
     gap: 0.25rem;
+    flex-wrap: nowrap;
   }
   .header-btn {
     padding: 0.35rem 0.45rem;
-    min-inline-size: 2.5rem;
+    min-inline-size: 2.35rem;
+  }
+  .voice-pref-box {
+    min-inline-size: 4.1rem;
+    padding: 0.5rem 0.45rem;
   }
 }
 

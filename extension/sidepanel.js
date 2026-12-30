@@ -18,6 +18,11 @@ function showResult(message) {
 }
 
 function renderLiveState(liveState, fallbackText) {
+  const isConnected = Boolean(liveState && liveState.connected);
+  connectTabBtn.className = isConnected ? 'sp-btn-secondary' : 'sp-btn-primary';
+  approveFillBtn.className =
+    isConnected && liveState.screenId === 'step_1' ? 'sp-btn-primary' : 'sp-btn-secondary';
+
   if (!liveState) {
     tabStatusText.textContent = fallbackText || 'Disconnected.';
     liveInstructionText.hidden = true;
