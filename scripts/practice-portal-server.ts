@@ -88,12 +88,12 @@ export function createPracticePortalServer() {
             'Step 1: Membership & Branch',
             `
             <h1>River Library Membership (Practice) — Step 1 of 2</h1>
-            ${validationError ? `<div class="error-box" id="validation-error" role="alert">Validation error: Please select a valid Branch preference before continuing.</div>` : ''}
+            ${validationError ? `<div class="error-box" id="validation-error" data-navi-error-code="branch_required" role="alert">Validation error: Please select a valid Branch preference before continuing.</div>` : ''}
             <form id="river-library-form" method="GET" action="/river-library/apply" data-navi-form-version="${formVersion}" data-navi-step="1">
               <input type="hidden" name="step" value="2" />
               <div class="field">
                 <label for="application-type">Application type</label>
-                <select id="application-type" name="applicationType">
+                <select id="application-type" name="applicationType" data-navi-field="applicationType">
                   <option value="">-- Select application type --</option>
                   <option value="adult_new">New adult membership</option>
                   <option value="renewal_unchanged">Renewal (unchanged details)</option>
@@ -102,7 +102,7 @@ export function createPracticePortalServer() {
               </div>
               <div class="field">
                 <label for="branch-preference">Branch preference</label>
-                <select id="branch-preference" name="branchPreference">
+                <select id="branch-preference" name="branchPreference" data-navi-field="branchPreference">
                   <option value="">-- Select branch --</option>
                   <option value="central_river" ${prefillBranch === 'central_river' ? 'selected' : ''}>Central River Branch</option>
                   <option value="north_dock" ${prefillBranch === 'north_dock' ? 'selected' : ''}>North Dock Branch</option>
@@ -143,18 +143,18 @@ export function createPracticePortalServer() {
 
             <div class="field">
               <label for="manual-proof-file">Supporting proof attachment (Select file yourself)</label>
-              <input type="file" id="manual-proof-file" name="attachmentName" accept=".pdf,.png,.jpg" />
+              <input type="file" id="manual-proof-file" name="attachmentName" data-navi-protected="attachment" accept=".pdf,.png,.jpg" />
               <p class="note">Navi AI tells you which reviewed document kind applies; you select the file yourself.</p>
             </div>
 
             <div class="field">
               <label for="identity-token">Identity token / OTP (Practice — complete yourself)</label>
-              <input type="text" id="identity-token" name="identityToken" placeholder="Enter practice code yourself (e.g. 0000)" autocomplete="off" />
+              <input type="text" id="identity-token" name="identityToken" data-navi-protected="otp_or_token" placeholder="Enter practice code yourself (e.g. 0000)" autocomplete="off" />
             </div>
 
             <div class="field">
               <label for="applicant-declaration">
-                <input type="checkbox" id="applicant-declaration" name="declaration" value="accepted" required />
+                <input type="checkbox" id="applicant-declaration" name="declaration" data-navi-protected="declaration" value="accepted" required />
                 Declaration: I confirm this fictional practice entry myself
               </label>
             </div>
@@ -202,7 +202,7 @@ export function createPracticePortalServer() {
             'Practice Receipt',
             `
             <h1>Fictional Practice Submission Receipt</h1>
-            <div class="preview-card" id="practice-receipt-box">
+            <div class="preview-card" id="practice-receipt-box" data-navi-screen="practice_receipt">
               <div><strong>Practice Receipt ID:</strong> ${rec.receiptCode}</div>
               <div><strong>Application type:</strong> ${rec.applicationType}</div>
               <div><strong>Branch preference:</strong> ${rec.branchPreference}</div>

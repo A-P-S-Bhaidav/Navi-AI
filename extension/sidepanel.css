@@ -73,7 +73,8 @@ body {
   margin-bottom: 4px;
 }
 
-.sp-field select {
+.sp-field select,
+.sp-input {
   width: 100%;
   padding: 7px 8px;
   border: 1.5px solid var(--ink);

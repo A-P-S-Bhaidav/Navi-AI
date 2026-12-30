@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { LoadedServiceModule } from '@/services/packLoader';
+import type { LivePortalSyncState } from '@/server/turnOrchestrator';
 
 export type PortalAssistanceLevel =
   | 'guidance_only'
@@ -50,8 +51,8 @@ export const RIVER_LIBRARY_PORTAL_CONTRACT: ReviewedPortalAdapterContract = {
       expectedLabelEn: 'Application type',
       controlSelector: '#application-type',
       step: 1,
-      allowedValues: ['adult_new', 'renewal_unchanged'],
-      dataPurposeEn: 'Selects new adult membership vs unchanged renewal on the practice form.',
+      allowedValues: ['adult_new', 'renewal_unchanged', 'replacement_card'],
+      dataPurposeEn: 'Selects new adult membership, unchanged renewal, or replacement card on the practice form.',
       dataPurposeHi: 'अभ्यास फॉर्म पर सदस्यता प्रकार चुनता है।',
     },
     {
@@ -150,6 +151,21 @@ export function buildPortalGuidanceForService(
   };
 }
 
+export interface StructuredPortalPageCues {
+  screenId: 'signin' | 'step_1' | 'step_2' | 'practice_receipt' | 'unrecognized';
+  formVersion: string | null;
+  publicErrorCode: 'branch_required' | null;
+  pausedReason:
+    | 'signin'
+    | 'otp_or_token'
+    | 'declaration'
+    | 'payment'
+    | 'captcha'
+    | 'origin_or_version_mismatch'
+    | null;
+  dirtyFieldKeys: Array<'applicationType' | 'branchPreference'>;
+}
+
 export interface PortalPairingGrant {
   nonce: string;
   appOrigin: string;
@@ -160,6 +176,11 @@ export interface PortalPairingGrant {
   adapterId: string;
   approvedFields: Record<string, string>;
   attachmentGuideNames: string[];
+  pairedTabId?: number | null;
+  previewFields?: Record<'applicationType' | 'branchPreference', string> | null;
+  hasApprovedFieldPreview?: boolean;
+  dirtyFieldKeys?: Array<'applicationType' | 'branchPreference'>;
+  lastObservedCues?: StructuredPortalPageCues | null;
   createdAtMs: number;
   expiresAtMs: number;
   consumedForFill: boolean;
@@ -279,17 +300,35 @@ export class ScopedPortalAssistanceManager {
     selectedFields: Record<string, string>;
     attachmentGuideNames?: string[];
     ttlMs?: number;
+    permittedOriginOverride?: string;
   }): PortalPairingGrant {
-    if (params.tabOrigin !== RIVER_LIBRARY_PORTAL_CONTRACT.permittedOrigin) {
+    const allowedOrigin = (params.permittedOriginOverride || RIVER_LIBRARY_PORTAL_CONTRACT.permittedOrigin).replace(
+      /\/+$/,
+      '',
+    );
+    const normalizedTabOrigin = params.tabOrigin.replace(/\/+$/, '');
+    if (
+      normalizedTabOrigin !== RIVER_LIBRARY_PORTAL_CONTRACT.permittedOrigin &&
+      normalizedTabOrigin !== allowedOrigin
+    ) {
       throw new Error(
-        `UNPERMITTED_PORTAL_ORIGIN: Reviewed filling is restricted to ${RIVER_LIBRARY_PORTAL_CONTRACT.permittedOrigin}.`,
+        `UNPERMITTED_PORTAL_ORIGIN: Reviewed filling is restricted to ${allowedOrigin}.`,
       );
     }
 
     // Filter strictly to reviewed contract fields and allowed enum values!
+    // Accept both canonical form contract keys (applicationType/branchPreference) and adapter keys (membershipVariant/preferredBranch).
+    const normalizedSelection: Record<string, string> = { ...params.selectedFields };
+    if (normalizedSelection.applicationType && !normalizedSelection.membershipVariant) {
+      normalizedSelection.membershipVariant = normalizedSelection.applicationType;
+    }
+    if (normalizedSelection.branchPreference && !normalizedSelection.preferredBranch) {
+      normalizedSelection.preferredBranch = normalizedSelection.branchPreference;
+    }
+
     const approvedFields: Record<string, string> = {};
     for (const fieldDef of RIVER_LIBRARY_PORTAL_CONTRACT.fields) {
-      const candidateVal = params.selectedFields[fieldDef.fieldKey];
+      const candidateVal = normalizedSelection[fieldDef.fieldKey];
       if (candidateVal !== undefined && fieldDef.allowedValues.includes(candidateVal)) {
         approvedFields[fieldDef.fieldKey] = candidateVal;
       }
@@ -300,13 +339,18 @@ export class ScopedPortalAssistanceManager {
     const grant: PortalPairingGrant = {
       nonce,
       appOrigin: params.appOrigin,
-      tabOrigin: params.tabOrigin,
+      tabOrigin: normalizedTabOrigin,
       sessionHash: params.sessionHash,
       taskId: params.taskId,
       caseRevision: params.caseRevision,
       adapterId: RIVER_LIBRARY_PORTAL_CONTRACT.adapterId,
       approvedFields,
       attachmentGuideNames: [...(params.attachmentGuideNames ?? [])],
+      pairedTabId: null,
+      previewFields: null,
+      hasApprovedFieldPreview: false,
+      dirtyFieldKeys: [],
+      lastObservedCues: null,
       createdAtMs: now,
       expiresAtMs: now + (params.ttlMs ?? 180_000), // 3-minute short-lived grant
       consumedForFill: false,
@@ -315,6 +359,346 @@ export class ScopedPortalAssistanceManager {
 
     this.grants.set(nonce, grant);
     return structuredClone(grant);
+  }
+
+  public getPairingGrant(nonce: string): PortalPairingGrant | null {
+    const g = this.grants.get(nonce);
+    return g ? structuredClone(g) : null;
+  }
+
+  /**
+   * Authenticates and binds a single browser tab to an expiring pairing nonce,
+   * validates origin/revision/formVersion, and derives the live step instruction
+   * from strictly structured cues (zero raw DOM text, zero entered field values).
+   */
+  public bindAndObserveExtensionCues(params: {
+    nonce: string;
+    tabId: number;
+    tabOrigin: string;
+    currentCaseRevision: number;
+    guidanceOnlyLock: boolean;
+    cues: StructuredPortalPageCues;
+  }):
+    | { ok: true; liveState: LivePortalSyncState; grant: PortalPairingGrant }
+    | {
+        ok: false;
+        status: number;
+        code:
+          | 'PAIRING_REVOKED_OR_EXPIRED'
+          | 'GUIDANCE_ONLY_LOCKED'
+          | 'DRAFT_REVISION_CHANGED'
+          | 'UNTRUSTED_ORIGIN'
+          | 'WRONG_TAB_BOUND'
+          | 'FORM_VERSION_MISMATCH';
+        messageEn: string;
+        liveState: LivePortalSyncState | null;
+      } {
+    const grant = this.grants.get(params.nonce);
+    const now = this.clock();
+    if (!grant || grant.revoked || now >= grant.expiresAtMs) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'PAIRING_REVOKED_OR_EXPIRED',
+        messageEn:
+          'This pairing has expired or was stopped. Guidance continues safely without automated tab actions.',
+        liveState: null,
+      };
+    }
+
+    if (params.guidanceOnlyLock) {
+      grant.revoked = true;
+      return {
+        ok: false,
+        status: 403,
+        code: 'GUIDANCE_ONLY_LOCKED',
+        messageEn:
+          'Read-only guidance lock is active in your conversation. Automated tab helper was disconnected.',
+        liveState: null,
+      };
+    }
+
+    if (grant.caseRevision !== params.currentCaseRevision) {
+      grant.revoked = true;
+      return {
+        ok: false,
+        status: 409,
+        code: 'DRAFT_REVISION_CHANGED',
+        messageEn:
+          'Your conversation task changed since this tab was paired. Re-connect the tab for the updated revision.',
+        liveState: {
+          connected: false,
+          nonce: null,
+          pairedTabId: null,
+          tabOrigin: params.tabOrigin,
+          originMatches: false,
+          formVersion: params.cues.formVersion,
+          formVersionMatches: false,
+          screenId: params.cues.screenId,
+          observedStepIndex: null,
+          pausedReason: 'origin_or_version_mismatch',
+          publicErrorCode: null,
+          dirtyFieldKeys: [],
+          hasApprovedFieldPreview: false,
+          nextInstructionEn:
+            'Stopped helper because your conversation revision changed. Connect this tab again if you want live step tracking.',
+          nextInstructionHi:
+            'बातचीत में बदलाव होने के कारण टैब सहायक रोक दिया गया है। आवश्यकता हो तो टैब फिर से जोड़ें।',
+          updatedAtMs: now,
+        },
+      };
+    }
+
+    const cleanOrigin = params.tabOrigin.replace(/\/+$/, '');
+    if (cleanOrigin !== grant.tabOrigin) {
+      grant.revoked = true;
+      return {
+        ok: false,
+        status: 403,
+        code: 'UNTRUSTED_ORIGIN',
+        messageEn:
+          'The paired tab navigated to a different origin. Automated assistance stopped immediately; plain guidance remains available.',
+        liveState: {
+          connected: false,
+          nonce: null,
+          pairedTabId: null,
+          tabOrigin: cleanOrigin,
+          originMatches: false,
+          formVersion: null,
+          formVersionMatches: false,
+          screenId: 'unrecognized',
+          observedStepIndex: null,
+          pausedReason: 'origin_or_version_mismatch',
+          publicErrorCode: null,
+          dirtyFieldKeys: [],
+          hasApprovedFieldPreview: false,
+          nextInstructionEn:
+            'Tab moved away from the permitted practice portal origin. Automated helper stopped; continue with read-only guidance.',
+          nextInstructionHi:
+            'टैब अनुमत अभ्यास पोर्टल से बाहर चला गया है। स्वचालित सहायता रोक दी गई है।',
+          updatedAtMs: now,
+        },
+      };
+    }
+
+    // Prevent a second tab from becoming active silently!
+    if (grant.pairedTabId !== null && grant.pairedTabId !== undefined && grant.pairedTabId !== params.tabId) {
+      return {
+        ok: false,
+        status: 409,
+        code: 'WRONG_TAB_BOUND',
+        messageEn:
+          'This pairing is already bound to another browser tab. A second tab cannot take over silently.',
+        liveState: null,
+      };
+    }
+
+    grant.pairedTabId = params.tabId;
+    grant.lastObservedCues = structuredClone(params.cues);
+
+    // If user edited a field directly on the form while a preview was open, preserve their edit and require a fresh preview!
+    if (params.cues.dirtyFieldKeys.length > 0) {
+      grant.dirtyFieldKeys = [...new Set([...(grant.dirtyFieldKeys ?? []), ...params.cues.dirtyFieldKeys])];
+      grant.hasApprovedFieldPreview = false;
+    }
+
+    const cues = params.cues;
+    const isVersionRequiredScreen = cues.screenId === 'step_1' || cues.screenId === 'step_2';
+    const formVersionMatches =
+      cues.screenId === 'signin' ||
+      cues.screenId === 'practice_receipt' ||
+      (isVersionRequiredScreen &&
+        cues.formVersion === RIVER_LIBRARY_PORTAL_CONTRACT.supportedFormVersion);
+
+    if (!formVersionMatches || cues.screenId === 'unrecognized') {
+      grant.hasApprovedFieldPreview = false;
+      const mismatchState: LivePortalSyncState = {
+        connected: false,
+        nonce: grant.nonce,
+        pairedTabId: grant.pairedTabId,
+        tabOrigin: cleanOrigin,
+        originMatches: true,
+        formVersion: cues.formVersion,
+        formVersionMatches: false,
+        screenId: 'unrecognized',
+        observedStepIndex: null,
+        pausedReason: 'origin_or_version_mismatch',
+        publicErrorCode: null,
+        dirtyFieldKeys: [...(grant.dirtyFieldKeys ?? [])],
+        hasApprovedFieldPreview: false,
+        nextInstructionEn: `Unrecognized form or version (${cues.formVersion ?? 'unknown'}, expected v3). Automated actions paused—follow read-only steps.`,
+        nextInstructionHi:
+          'फ़ॉर्म या संस्करण पहचाना नहीं गया (अपेक्षित v3)। स्वचालित भरना रोक दिया गया है—केवल निर्देश पढ़ें।',
+        updatedAtMs: now,
+      };
+      return {
+        ok: false,
+        status: 409,
+        code: 'FORM_VERSION_MISMATCH',
+        messageEn: mismatchState.nextInstructionEn!,
+        liveState: mismatchState,
+      };
+    }
+
+    let nextInstructionEn = '';
+    let nextInstructionHi = '';
+    let observedStepIndex: number | null = null;
+    let pausedReason: LivePortalSyncState['pausedReason'] = cues.pausedReason;
+
+    if (cues.screenId === 'signin') {
+      observedStepIndex = 0;
+      pausedReason = 'signin';
+      nextInstructionEn =
+        'Paused on Sign-In: Click "Practice sign-in" on the portal tab yourself. Navi never inspects login or password inputs.';
+      nextInstructionHi =
+        'साइन-इन पर रुका हुआ: पोर्टल टैब पर स्वयं "Practice sign-in" दबाएँ। Navi लॉग-इन विवरण कभी नहीं पढ़ता।';
+    } else if (cues.screenId === 'step_1') {
+      observedStepIndex = 1;
+      if ((grant.dirtyFieldKeys ?? []).length > 0) {
+        nextInstructionEn = `Step 1 of 2: Your manual edit on ${(grant.dirtyFieldKeys ?? []).join(', ')} is preserved. Review an updated preview if you want Navi to fill remaining fields, or click Continue to Step 2 on the form.`;
+        nextInstructionHi =
+          'चरण 1 / 2: आपके द्वारा बदला गया फ़ील्ड सुरक्षित है। दोबारा भरने से पहले नया प्रीव्यू देखें या फ़ॉर्म पर चरण 2 पर जाएँ।';
+      } else if (cues.publicErrorCode === 'branch_required') {
+        nextInstructionEn =
+          'Validation fix on Step 1: Select a Branch preference (Central River, North Dock, or East Garden) before clicking Continue to Step 2.';
+        nextInstructionHi =
+          'चरण 1 त्रुटि सुधार: आगे बढ़ने से पहले "Branch preference" में एक शाखा चुनें।';
+      } else if (grant.hasApprovedFieldPreview) {
+        nextInstructionEn =
+          'Step 1 of 2: Field preview approved. Click "Fill reviewed fields" in the helper or edit fields directly, then click Continue to Step 2 on the portal.';
+        nextInstructionHi =
+          'चरण 1 / 2: फ़ील्ड प्रीव्यू स्वीकृत है। समीक्षित फ़ील्ड भरें या सीधे चरण 2 पर आगे बढ़ें।';
+      } else {
+        nextInstructionEn =
+          'Step 1 of 2 detected: Preview approved non-sensitive fields (Application type & Branch preference) before filling, or select them yourself.';
+        nextInstructionHi =
+          'चरण 1 / 2 पहचाना गया: भरने से पहले गैर-संवेदनशील फ़ील्ड्स का प्रीव्यू देखें या स्वयं चुनें।';
+      }
+    } else if (cues.screenId === 'step_2') {
+      observedStepIndex = 2;
+      pausedReason = 'otp_or_token';
+      grant.hasApprovedFieldPreview = false;
+      nextInstructionEn =
+        'Step 2 of 2 — Paused on protected fields: Attach your supporting file, enter the practice Identity token / OTP, and tick the Declaration yourself. Navi captures zero values from these controls.';
+      nextInstructionHi =
+        'चरण 2 / 2 — सुरक्षित फ़ील्ड्स पर रुका हुआ: सहायक फ़ाइल चुनें, अभ्यास OTP/टोकन भरें और घोषणा स्वयं स्वीकार करें। Navi इन फ़ील्ड्स से कोई मान नहीं पढ़ता।';
+    } else if (cues.screenId === 'practice_receipt') {
+      observedStepIndex = 3;
+      pausedReason = null;
+      grant.hasApprovedFieldPreview = false;
+      nextInstructionEn =
+        'Fictional practice receipt page reached on the simulator. Save your practice reference if needed—no government application was filed.';
+      nextInstructionHi =
+        'सिम्युलेटर का काल्पनिक अभ्यास रसीद पृष्ठ खुल गया है—कोई वास्तविक सरकारी आवेदन जमा नहीं हुआ।';
+    }
+
+    const liveState: LivePortalSyncState = {
+      connected: true,
+      nonce: grant.nonce,
+      pairedTabId: grant.pairedTabId,
+      tabOrigin: cleanOrigin,
+      originMatches: true,
+      formVersion: cues.formVersion ?? RIVER_LIBRARY_PORTAL_CONTRACT.supportedFormVersion,
+      formVersionMatches: true,
+      screenId: cues.screenId,
+      observedStepIndex,
+      pausedReason,
+      publicErrorCode: cues.publicErrorCode,
+      dirtyFieldKeys: [...(grant.dirtyFieldKeys ?? [])],
+      hasApprovedFieldPreview: Boolean(grant.hasApprovedFieldPreview),
+      nextInstructionEn,
+      nextInstructionHi,
+      updatedAtMs: now,
+    };
+
+    return {
+      ok: true,
+      liveState,
+      grant: structuredClone(grant),
+    };
+  }
+
+  public proposeExtensionFieldPreview(params: {
+    nonce: string;
+    currentCaseRevision: number;
+    fields: Record<string, string>;
+  }): {
+    approvedPreviewFields: Record<'applicationType' | 'branchPreference', string>;
+    grant: PortalPairingGrant;
+  } {
+    const grant = this.grants.get(params.nonce);
+    const now = this.clock();
+    if (!grant || grant.revoked || now >= grant.expiresAtMs) {
+      throw new Error('PAIRING_REVOKED_OR_EXPIRED');
+    }
+    if (grant.caseRevision !== params.currentCaseRevision) {
+      grant.revoked = true;
+      throw new Error('DRAFT_REVISION_CHANGED');
+    }
+
+    const allowedAppTypes = ['adult_new', 'renewal_unchanged', 'replacement_card'];
+    const allowedBranches = ['central_river', 'north_dock', 'east_garden'];
+    const appType = params.fields.applicationType ?? params.fields.membershipVariant ?? '';
+    const branch = params.fields.branchPreference ?? params.fields.preferredBranch ?? '';
+
+    const approvedPreviewFields = {} as Record<'applicationType' | 'branchPreference', string>;
+    if (allowedAppTypes.includes(appType)) {
+      approvedPreviewFields.applicationType = appType;
+      grant.approvedFields.membershipVariant = appType;
+    }
+    if (allowedBranches.includes(branch)) {
+      approvedPreviewFields.branchPreference = branch;
+      grant.approvedFields.preferredBranch = branch;
+    }
+
+    grant.previewFields = approvedPreviewFields;
+    grant.hasApprovedFieldPreview = Object.keys(approvedPreviewFields).length > 0;
+    grant.dirtyFieldKeys = [];
+    return {
+      approvedPreviewFields,
+      grant: structuredClone(grant),
+    };
+  }
+
+  public authorizeExtensionFieldFill(params: {
+    nonce: string;
+    tabId: number;
+    tabOrigin: string;
+    currentCaseRevision: number;
+  }): {
+    approvedFields: Record<'applicationType' | 'branchPreference', string>;
+  } {
+    const grant = this.grants.get(params.nonce);
+    const now = this.clock();
+    if (!grant || grant.revoked || now >= grant.expiresAtMs) {
+      throw new Error('PAIRING_REVOKED_OR_EXPIRED');
+    }
+    if (grant.caseRevision !== params.currentCaseRevision) {
+      grant.revoked = true;
+      throw new Error('DRAFT_REVISION_CHANGED');
+    }
+    if (grant.pairedTabId !== params.tabId) {
+      throw new Error('WRONG_TAB_BOUND');
+    }
+    if (params.tabOrigin.replace(/\/+$/, '') !== grant.tabOrigin) {
+      grant.revoked = true;
+      throw new Error('UNTRUSTED_ORIGIN');
+    }
+    if ((grant.dirtyFieldKeys ?? []).length > 0 || !grant.hasApprovedFieldPreview || !grant.previewFields) {
+      throw new Error('UPDATED_PREVIEW_REQUIRED_AFTER_USER_EDIT');
+    }
+    if (
+      grant.lastObservedCues?.screenId !== 'step_1' ||
+      grant.lastObservedCues?.formVersion !== RIVER_LIBRARY_PORTAL_CONTRACT.supportedFormVersion
+    ) {
+      throw new Error('STEP_1_V3_REQUIRED_FOR_FILL');
+    }
+
+    // One-use consumption of field preview approval
+    const approvedFields = { ...grant.previewFields };
+    grant.hasApprovedFieldPreview = false;
+    grant.consumedForFill = true;
+    return { approvedFields };
   }
 
   /**

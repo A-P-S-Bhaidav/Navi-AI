@@ -7,6 +7,7 @@ import {
 import { getActiveAgenticPortalRuntime } from '@/portal/agenticTools';
 import { guardAuthenticatedRoute } from '@/server/apiHelpers';
 import { jsonError } from '@/server/security';
+import { createInitialConversationThread } from '@/server/turnOrchestrator';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,7 +73,70 @@ const PortalRequestSchema = z.discriminatedUnion('action', [
       closed: z.boolean().optional(),
     })
     .strict(),
+  z
+    .object({
+      action: z.literal('agentic_preview_submission'),
+      fields: z.record(z.string(), z.string()),
+      attachmentNames: z.array(z.string()).default([]),
+      attachmentDigests: z.array(z.string()).default([]),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('agentic_cancel_grant'),
+      grantId: z.string().min(8).max(128),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('agentic_submit'),
+      grantId: z.string().min(8).max(128),
+      operationId: z.string().min(4).max(128),
+      fields: z.record(z.string(), z.string()),
+      attachmentNames: z.array(z.string()).default([]),
+      attachmentDigests: z.array(z.string()).default([]),
+      explicitFinalConfirmationClick: z.boolean(),
+      simulatePostSendTimeout: z.boolean().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('agentic_check_receipt'),
+      operationId: z.string().min(4).max(128),
+    })
+    .strict(),
 ]);
+
+/**
+ * Read-only observer poll for live paired-tab step synchronization.
+ * Critically uses touchIdleOnRead: false so background observation NEVER extends the 10-minute session inactivity timeout!
+ */
+export async function GET(req: NextRequest) {
+  const guarded = await guardAuthenticatedRoute(req, {
+    mutating: false,
+    touchIdleOnRead: false,
+  });
+  if (!guarded.ok) return guarded.response;
+
+  const { ctx } = guarded;
+  return NextResponse.json(
+    {
+      ok: true,
+      revision: ctx.session.state.revision,
+      practicePortalOrigin: ctx.config.practicePortalOrigin,
+      guidanceOnlyLock: Boolean(ctx.session.chatThread?.guidanceOnlyLock),
+      livePortalState: ctx.session.chatThread?.livePortalState ?? null,
+      activeGuide: ctx.session.chatThread?.activeGuide ?? null,
+    },
+    {
+      status: 200,
+      headers: {
+        'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+        'X-Request-Id': ctx.requestId,
+      },
+    },
+  );
+}
 
 export async function POST(req: NextRequest) {
   const guarded = await guardAuthenticatedRoute(req, {
@@ -224,17 +288,61 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const currentTaskRevision =
+      ctx.session.chatThread?.taskRevision ?? ctx.session.state.revision;
+
     if (body.action === 'create_pairing') {
+      if (ctx.session.chatThread?.guidanceOnlyLock) {
+        return jsonError(
+          403,
+          'GUIDANCE_ONLY_LOCKED',
+          'Read-only guidance lock is active. Ask Navi to re-enable form help before connecting a tab.',
+          ctx.requestId,
+          { retryable: false },
+        );
+      }
+      mgr.revokePairingsForSession(ctx.sessionHash);
       const grant = mgr.createPairingGrant({
         appOrigin: ctx.config.appOrigin,
         tabOrigin: body.tabOrigin,
         sessionHash: ctx.sessionHash,
         taskId: ctx.session.multiTask?.activeTaskId ?? 'primary',
-        caseRevision: ctx.session.state.revision,
+        caseRevision: currentTaskRevision,
         selectedFields: body.selectedFields,
         attachmentGuideNames: body.attachmentGuideNames,
+        permittedOriginOverride: ctx.config.practicePortalOrigin,
       });
-      return NextResponse.json({ ok: true, grant }, { status: 200 });
+      const thread = structuredClone(
+        ctx.session.chatThread ?? createInitialConversationThread(),
+      );
+      thread.livePortalState = {
+        connected: false,
+        nonce: grant.nonce,
+        pairedTabId: null,
+        tabOrigin: grant.tabOrigin,
+        originMatches: true,
+        formVersion: null,
+        formVersionMatches: false,
+        screenId: null,
+        observedStepIndex: null,
+        pausedReason: null,
+        publicErrorCode: null,
+        dirtyFieldKeys: [],
+        hasApprovedFieldPreview: false,
+        nextInstructionEn:
+          'Pairing code ready (authorizes 0 writes). Enter it in the Navi AI Practice Helper side panel on the practice portal tab.',
+        nextInstructionHi:
+          'पेयरिंग कोड तैयार है (0 राइट्स)। अभ्यास पोर्टल टैब पर Navi AI साइड पैनल में कोड दर्ज कर जोड़ें।',
+        updatedAtMs: Date.now(),
+      };
+      await ctx.store.saveSessionCAS(ctx.sessionHash, ctx.session.state.revision, {
+        ...ctx.session,
+        chatThread: thread,
+      });
+      return NextResponse.json(
+        { ok: true, grant, livePortalState: thread.livePortalState },
+        { status: 200 },
+      );
     }
 
     if (body.action === 'revoke_pairing') {
@@ -243,11 +351,99 @@ export async function POST(req: NextRequest) {
       } else {
         mgr.revokePairingsForSession(ctx.sessionHash);
       }
+      runtime.cancelActiveGrantsForSession(ctx.sessionHash);
+      if (ctx.session.chatThread) {
+        const thread = structuredClone(ctx.session.chatThread);
+        thread.livePortalState = null;
+        await ctx.store.saveSessionCAS(ctx.sessionHash, ctx.session.state.revision, {
+          ...ctx.session,
+          chatThread: thread,
+        });
+      }
       return NextResponse.json({ ok: true, revoked: true }, { status: 200 });
     }
 
+    if (body.action === 'agentic_preview_submission') {
+      if (ctx.session.chatThread?.guidanceOnlyLock) {
+        return jsonError(
+          403,
+          'GUIDANCE_ONLY_LOCKED',
+          'Submission review is disabled while read-only guidance lock is active.',
+          ctx.requestId,
+          { retryable: false },
+        );
+      }
+      const preview = runtime.previewSubmission({
+        serviceId: 'river-library-membership',
+        environment: ctx.capabilities.policy,
+        taskRevision: currentTaskRevision,
+        fields: body.fields,
+        attachmentNames: body.attachmentNames,
+        attachmentDigests: body.attachmentDigests,
+        overridePracticeOrigin: ctx.config.practicePortalOrigin,
+      });
+      if (!preview.canSubmit) {
+        return NextResponse.json({ ok: true, preview, grant: null }, { status: 200 });
+      }
+      const grant = runtime.issueOneUseGrant({
+        sessionHash: ctx.sessionHash,
+        serviceId: 'river-library-membership',
+        environment: ctx.capabilities.policy,
+        action: 'submit_application',
+        taskRevision: currentTaskRevision,
+        fields: body.fields,
+        attachmentDigests: body.attachmentDigests,
+        overridePracticeOrigin: ctx.config.practicePortalOrigin,
+      });
+      return NextResponse.json({ ok: true, preview, grant }, { status: 200 });
+    }
+
+    if (body.action === 'agentic_cancel_grant') {
+      const result = runtime.cancelGrant(body.grantId, ctx.sessionHash);
+      return NextResponse.json({ ok: true, result }, { status: 200 });
+    }
+
+    if (body.action === 'agentic_submit') {
+      const operation = await runtime.submitAuthorizedApplication({
+        operationId: body.operationId,
+        grantId: body.grantId,
+        sessionHash: ctx.sessionHash,
+        serviceId: 'river-library-membership',
+        environment: ctx.capabilities.policy,
+        currentTaskRevision,
+        fields: body.fields,
+        attachmentNames: body.attachmentNames,
+        attachmentDigests: body.attachmentDigests,
+        explicitFinalConfirmationClick: body.explicitFinalConfirmationClick,
+        simulatePostSendTimeout: body.simulatePostSendTimeout,
+        overridePracticeOrigin: ctx.config.practicePortalOrigin,
+      });
+      if (operation.status === 'unknown') {
+        operation.messageEn =
+          "I couldn’t confirm receipt. Let’s check the status before trying again.";
+      }
+      return NextResponse.json({ ok: true, operation }, { status: 200 });
+    }
+
+    if (body.action === 'agentic_check_receipt') {
+      const operation = await runtime.checkReceipt({
+        operationId: body.operationId,
+        sessionHash: ctx.sessionHash,
+      });
+      if (!operation) {
+        return jsonError(
+          404,
+          'OPERATION_NOT_FOUND',
+          'Unknown practice operation ID.',
+          ctx.requestId,
+          { retryable: false },
+        );
+      }
+      return NextResponse.json({ ok: true, operation }, { status: 200 });
+    }
+
     if (body.action === 'practice_preview') {
-      const preview = mgr.buildThreeLinePracticePreview(body.nonce, ctx.session.state.revision);
+      const preview = mgr.buildThreeLinePracticePreview(body.nonce, currentTaskRevision);
       return NextResponse.json({ ok: true, preview }, { status: 200 });
     }
 
@@ -255,7 +451,7 @@ export async function POST(req: NextRequest) {
       const receipt = mgr.submitPracticeApplication({
         nonce: body.nonce,
         operationId: body.operationId,
-        currentCaseRevision: ctx.session.state.revision,
+        currentCaseRevision: currentTaskRevision,
         explicitPracticeButtonClick: body.explicitPracticeButtonClick,
         simulatePostDispatchTimeout: body.simulatePostDispatchTimeout,
       });

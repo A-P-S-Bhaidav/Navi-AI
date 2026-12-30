@@ -926,6 +926,7 @@ export async function POST(req: NextRequest) {
         }
 
         if (guide.withdrawPreviousTarget) {
+          baseThread.taskRevision = (baseThread.taskRevision ?? 1) + 1;
           revokeOldResponses = true;
           getActivePortalAssistanceManager().revokePairingsForSession(ctx.sessionHash);
           getActiveAgenticPortalRuntime().cancelActiveGrantsForSession(ctx.sessionHash);
@@ -964,6 +965,9 @@ export async function POST(req: NextRequest) {
             baseThread.activeGuide.guideKey === gKey &&
             !guide.withdrawPreviousTarget;
 
+          if (!keepSameOpenGuide && !guide.withdrawPreviousTarget) {
+            baseThread.taskRevision = (baseThread.taskRevision ?? 1) + 1;
+          }
           baseThread.activeGuide = {
             guideKey: gKey,
             stepIndex: keepSameOpenGuide ? baseThread.activeGuide!.stepIndex : 0,
@@ -997,6 +1001,9 @@ export async function POST(req: NextRequest) {
         }
 
         if (guide.leaveCorrectionForProcedure) {
+          if (!guide.withdrawPreviousTarget) {
+            baseThread.taskRevision = (baseThread.taskRevision ?? 1) + 1;
+          }
           baseThread.activeDraft = null;
           baseThread.pendingClarification = null;
           // Retain only facts confirmed relevant (clear name-mismatch tags)
@@ -1236,6 +1243,7 @@ export async function POST(req: NextRequest) {
 
       // --- 4. PAPERWORK RESEARCH (Dynamic Official-Source Retrieval & Goal Invalidation) ---
       if (decision.kind === 'paperwork_research') {
+        baseThread.taskRevision = (baseThread.taskRevision ?? 1) + 1;
         const plan = buildPublicResearchPlan(screened.intentText, {
           knownJurisdiction: baseThread.pendingClarification?.knownJurisdiction ?? undefined,
         });
@@ -1571,6 +1579,7 @@ export async function POST(req: NextRequest) {
         }
 
         baseThread.overrideProjection = null;
+        baseThread.taskRevision = (baseThread.taskRevision ?? 1) + 1;
 
         if (
           decision.targetServiceId !== 'delhi-wcd-widow-new' &&
@@ -1766,6 +1775,7 @@ export async function POST(req: NextRequest) {
 
     const proj = registerPermittedResponse(updatedRecord, ctx.packModule, ctx.config);
     if (updatedRecord.chatThread) {
+      updatedRecord.chatThread.taskRevision = (updatedRecord.chatThread.taskRevision ?? 1) + 1;
       updatedRecord.chatThread.messages.push({
         id: `msg_a_${updatedState.revision}`,
         role: 'assistant',

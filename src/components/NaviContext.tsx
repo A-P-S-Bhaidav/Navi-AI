@@ -153,6 +153,8 @@ interface NaviSessionContextValue {
   activeDraft: PreparationDraftArtifact | null;
   livePortalState: LivePortalSyncState | null;
   updateGuideProgress: (stepIndex: number, closed: boolean) => Promise<void>;
+  connectPracticeTab: () => Promise<string | null>;
+  stopHelpingPracticeTab: () => Promise<void>;
   deploymentPolicy: 'competition' | 'general' | 'simulation';
   capabilities: ClientCapabilities;
   maxAudioSecondsPerTurn: number;
@@ -1031,6 +1033,68 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     }, 1000);
     return () => clearInterval(timer);
   }, [hasActiveSession, locale, wipeClientPrivateState]);
+
+  // Read-only live paired-tab step observer in simulation mode (touchIdleOnRead=false on server!)
+  useEffect(() => {
+    if (
+      !hasActiveSession ||
+      deploymentPolicy !== 'simulation' ||
+      !capabilities.allowExtensionPairing ||
+      !livePortalState
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch('/api/v1/portal', {
+          method: 'GET',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
+        if (cancelled) return;
+        if (res.status === 401) {
+          wipeClientPrivateState();
+          setErrorBanner({
+            title:
+              locale === 'hi'
+                ? 'सत्र समाप्त हो गया है और टैब पेयरिंग हटा दी गई है।'
+                : 'Your private session expired and active tab pairing was cleared.',
+            remedy:
+              locale === 'hi'
+                ? 'नया सत्र शुरू करने के लिए नीचे संदेश लिखें।'
+                : 'Send a message below to start a fresh session.',
+          });
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          livePortalState?: LivePortalSyncState | null;
+          guidanceOnlyLock?: boolean;
+        };
+        if (cancelled) return;
+        if (typeof data.guidanceOnlyLock === 'boolean') {
+          setGuidanceOnlyLock(data.guidanceOnlyLock);
+        }
+        setLivePortalState(data.livePortalState ?? null);
+      } catch {
+        // ignore transient poll failure
+      }
+    };
+    const interval = setInterval(() => {
+      void poll();
+    }, 750);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [
+    capabilities.allowExtensionPairing,
+    deploymentPolicy,
+    hasActiveSession,
+    livePortalState,
+    locale,
+    wipeClientPrivateState,
+  ]);
 
   const cancelMicrophoneCapture = useCallback(() => {
     if (activeCaptureRef.current) {
@@ -2098,6 +2162,82 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
     [csrfToken, hasActiveSession],
   );
 
+  const connectPracticeTab = useCallback(async (): Promise<string | null> => {
+    if (!capabilities.allowExtensionPairing || !capabilities.allowPracticePortalSimulator) {
+      return null;
+    }
+    let token = csrfToken;
+    if (!hasActiveSession || !token) {
+      const created = await createNewServerSession();
+      if (!created) return null;
+      token = created.csrf;
+    }
+    try {
+      const res = await fetch('/api/v1/portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({
+          action: 'create_pairing',
+          tabOrigin: 'http://127.0.0.1:3200',
+          selectedFields: {},
+        }),
+      });
+      if (!res.ok) {
+        await handleApiError(res);
+        return null;
+      }
+      const data = (await res.json()) as {
+        grant?: { nonce: string };
+        livePortalState?: LivePortalSyncState | null;
+      };
+      if (data.livePortalState) {
+        setLivePortalState(data.livePortalState);
+      }
+      return data.grant?.nonce ?? null;
+    } catch {
+      setErrorBanner({
+        title:
+          locale === 'hi'
+            ? 'टैब पेयरिंग शुरू नहीं हो सकी।'
+            : 'Could not create tab pairing code.',
+        remedy: locale === 'hi' ? 'पुनः प्रयास करें।' : 'Please try again.',
+      });
+      return null;
+    }
+  }, [
+    capabilities.allowExtensionPairing,
+    capabilities.allowPracticePortalSimulator,
+    createNewServerSession,
+    csrfToken,
+    handleApiError,
+    hasActiveSession,
+    locale,
+  ]);
+
+  const stopHelpingPracticeTab = useCallback(async () => {
+    const nonce = livePortalState?.nonce ?? undefined;
+    setLivePortalState(null);
+    if (!hasActiveSession || !csrfToken) return;
+    try {
+      await fetch('/api/v1/portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          action: 'revoke_pairing',
+          ...(nonce ? { nonce } : {}),
+        }),
+      });
+    } catch {
+      // local pairing already cleared
+    }
+  }, [csrfToken, hasActiveSession, livePortalState?.nonce]);
+
   const openDocumentReviewSheet = useCallback(async () => {
     if (!capabilities.allowLocalDocumentReview) return;
     // Open sheet right away so the review location & privacy disclosure are visible BEFORE any file selection (Acceptance Demo Step 7)!
@@ -2628,6 +2768,8 @@ export function NaviSessionProvider({ children }: { children: React.ReactNode })
         activeDraft,
         livePortalState,
         updateGuideProgress,
+        connectPracticeTab,
+        stopHelpingPracticeTab,
         deploymentPolicy,
         capabilities,
         maxAudioSecondsPerTurn,

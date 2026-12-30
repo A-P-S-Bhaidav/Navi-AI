@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useNaviSession } from './NaviContext';
 import { FilingGuide } from './FilingGuide';
+import { LivePracticeCompanionCard } from './LivePracticeCompanionCard';
 import {
   CloseIcon,
   DocumentIcon,
@@ -769,6 +770,10 @@ export function WorkspaceView() {
         )}
 
         {/* Competition-only simulated clips (never shown in general mode!) */}
+        {deploymentPolicy === 'simulation' && capabilities.allowPracticePortalSimulator && (
+          <LivePracticeCompanionCard />
+        )}
+
         {deploymentPolicy !== 'general' && simulatedClips.length > 0 && (
           <details className="competition-sim-details">
             <summary>

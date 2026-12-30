@@ -13,6 +13,8 @@ import {
   returnToParentTask,
 } from '@/domain/multiTaskEngine';
 import { getActiveProviderBudgetService } from '@/server/budget';
+import { getActivePortalAssistanceManager } from '@/portal/portalAdapter';
+import { getActiveAgenticPortalRuntime } from '@/portal/agenticTools';
 import { purgeSessionDocumentManager } from '@/app/api/v1/documents/route';
 import { resolveCitation } from '@/services/sourceResolver';
 import {
@@ -181,6 +183,8 @@ export async function POST(req: NextRequest) {
   if (body.action === 'clear_confirm') {
     await ctx.store.deleteSession(ctx.sessionHash);
     purgeSessionDocumentManager(ctx.sessionHash);
+    getActivePortalAssistanceManager().revokePairingsForSession(ctx.sessionHash);
+    getActiveAgenticPortalRuntime().purgeSessionOperations(ctx.sessionHash);
     await getActiveProviderBudgetService(ctx.config).unlinkCase(ctx.sessionHash);
     const res = NextResponse.json(
       { cleared: true, serverDeleted: true },
@@ -375,6 +379,9 @@ export async function POST(req: NextRequest) {
       }
       if (nextState.pending.kind === 'clear_session') {
         await ctx.store.deleteSession(ctx.sessionHash);
+        purgeSessionDocumentManager(ctx.sessionHash);
+        getActivePortalAssistanceManager().revokePairingsForSession(ctx.sessionHash);
+        getActiveAgenticPortalRuntime().purgeSessionOperations(ctx.sessionHash);
         await getActiveProviderBudgetService(ctx.config).unlinkCase(ctx.sessionHash);
         const res = NextResponse.json(
           { cleared: true, serverDeleted: true },
@@ -504,6 +511,18 @@ export async function POST(req: NextRequest) {
     : undefined;
   if (body.action === 'language' && nextChatThread?.overrideProjection) {
     nextChatThread.overrideProjection.locale = body.locale;
+  }
+
+  const taskMutatingActions = new Set([
+    'confirm',
+    'deny',
+    'undo',
+    'switch_service',
+    'return_parent_task',
+    'consent_cross_task_reuse',
+  ]);
+  if (nextChatThread && taskMutatingActions.has(body.action)) {
+    nextChatThread.taskRevision = (nextChatThread.taskRevision ?? 1) + 1;
   }
 
   const updatedRecord: StoredSessionRecord = {

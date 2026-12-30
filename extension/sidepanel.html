@@ -9,18 +9,38 @@
 <body>
   <header class="sp-header">
     <div class="sp-brand">NAVI AI · PRACTICE HELPER</div>
-    <div class="sp-sub">Scoped to 127.0.0.1:3200 (Fictional Portal)</div>
+    <div class="sp-sub">Scoped to 127.0.0.1:3200 (Fictional Sandbox Only)</div>
   </header>
 
   <main class="sp-main">
+    <section class="sp-card" aria-labelledby="connect-heading">
+      <h1 id="connect-heading" class="sp-h1">1. Connect paired practice tab</h1>
+      <div class="sp-field">
+        <label for="navi-app-origin">Navi AI local origin</label>
+        <input type="url" id="navi-app-origin" class="sp-input" value="http://127.0.0.1:3000" />
+      </div>
+      <div class="sp-field">
+        <label for="pairing-nonce-input">Short-lived pairing code</label>
+        <input type="text" id="pairing-nonce-input" class="sp-input" placeholder="pair_..." autocomplete="off" />
+      </div>
+      <p class="sp-note">
+        Observes only structured step cues (Sign-in, Step 1, Step 2, v3, validation code). Never reads raw text, entered values, passwords, OTPs, files, or tokens. Pairing authorizes 0 writes.
+      </p>
+      <div class="sp-actions">
+        <button type="button" id="connect-tab-btn" class="sp-btn-primary">Connect this tab</button>
+        <button type="button" id="inspect-btn" class="sp-btn-secondary">Check current tab</button>
+        <button type="button" id="revoke-btn" class="sp-btn-secondary">Stop helping</button>
+      </div>
+    </section>
+
     <section class="sp-card" aria-labelledby="status-heading">
-      <h1 id="status-heading" class="sp-h1">Current tab check</h1>
-      <p id="tab-status-text" class="sp-body">Click "Check current tab" on the River Library practice form.</p>
-      <button type="button" id="inspect-btn" class="sp-btn-secondary">Check current tab</button>
+      <h2 id="status-heading" class="sp-h2">2. Live observed step</h2>
+      <p id="tab-status-text" class="sp-body" role="status">Not connected. Generate a pairing code in Navi AI and click "Connect this tab".</p>
+      <p id="live-instruction-text" class="sp-note" hidden></p>
     </section>
 
     <section class="sp-card" aria-labelledby="pair-heading">
-      <h2 id="pair-heading" class="sp-h2">Approved fields to preview</h2>
+      <h2 id="pair-heading" class="sp-h2">3. Step 1 reviewed field preview</h2>
       <div class="sp-field">
         <label for="pair-variant">
           <input type="checkbox" id="approve-variant" checked />
@@ -29,6 +49,7 @@
         <select id="pair-variant">
           <option value="adult_new">New adult membership</option>
           <option value="renewal_unchanged">Renewal (unchanged)</option>
+          <option value="replacement_card">Replacement library card</option>
         </select>
       </div>
 
@@ -45,17 +66,17 @@
       </div>
 
       <p class="sp-note">
-        Excluded by policy: Sign-in, OTP / Identity token, file picker attachments, and final declaration.
+        Excluded by policy: Sign-in, OTP / Identity token, file picker attachments, and final declaration. Your edits on the page always win.
       </p>
 
       <div class="sp-actions">
-        <button type="button" id="approve-fill-btn" class="sp-btn-primary">Approve &amp; fill selected</button>
-        <button type="button" id="revoke-btn" class="sp-btn-secondary">Revoke permission</button>
+        <button type="button" id="preview-fields-btn" class="sp-btn-secondary">Preview fields</button>
+        <button type="button" id="approve-fill-btn" class="sp-btn-primary">Fill reviewed fields</button>
       </div>
     </section>
 
     <section class="sp-card" id="result-box" aria-live="polite" hidden>
-      <h2 class="sp-h2">Helper status</h2>
+      <h2 class="sp-h2">Helper log</h2>
       <div id="result-text" class="sp-body"></div>
     </section>
   </main>

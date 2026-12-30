@@ -179,6 +179,8 @@ export interface ConversationThreadState {
       };
   scopedFacts: Record<string, ScopedDocumentMention>;
   voiceMutedByCommand: boolean;
+  /** Monotonic task/draft/fact revision (unaffected by language switches, capability checks, or unrelated general questions) */
+  taskRevision?: number;
   /** Respects "Only explain this. Don't touch anything." across all turns until explicitly unlocked */
   guidanceOnlyLock?: boolean;
   /** Persistent task-scoped guide state surviving follow-ups, language switches, and pop-outs */
@@ -199,6 +201,7 @@ export function createInitialConversationThread(): ConversationThreadState {
     pendingClarification: null,
     scopedFacts: {},
     voiceMutedByCommand: false,
+    taskRevision: 1,
     guidanceOnlyLock: false,
     activeGuide: null,
     activeDraft: null,
