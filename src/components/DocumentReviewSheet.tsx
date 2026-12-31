@@ -263,7 +263,7 @@ export function DocumentReviewSheet() {
               ? 'डिफ़ॉल्ट रूप से फ़ाइलें आपके इसी ब्राउज़र टैब (On-device) में पढ़ी जाती हैं और मूल फ़ाइल बाइट्स सर्वर पर नहीं भेजे जाते। केवल पुष्टि किए गए गैर-संवेदनशील प्रकार और तारीख़ें आपके 10-मिनट के अस्थायी सत्र में जुड़ती हैं।'
               : 'By default, files are read strictly inside your browser tab (on-device) so zero original file bytes leave your device. Only the document type and non-identifying dates you confirm below are added to your 10-minute session.'
             : isHi
-              ? 'आपकी फ़ाइल की जाँच इसी ब्राउज़र में होती है। फ़ाइल सर्वर पर नहीं भेजी जाती। आप जिन गैर-संवेदनशील विवरणों की पुष्टि करेंगे, सिर्फ़ वे इस सत्र में इस्तेमाल होंगे।'
+              ? 'ऑन-डिवाइस ब्राउज़र जाँच: आपकी फ़ाइल के मूल बाइट्स कभी भी ब्राउज़र से बाहर या सर्वर पर नहीं भेजे जाते (ENABLE_PERSONAL_UPLOADS=false)। केवल नीचे आपके द्वारा पुष्ट प्रकार और तारीख़ सत्र में जुड़ती है।'
               : 'On-device browser reading only: zero original file bytes leave your browser or reach the server. Only the document type and non-identifying details you confirm below are used in your 10-minute session.'}
         </p>
 
@@ -271,8 +271,6 @@ export function DocumentReviewSheet() {
           <input
             ref={fileInputRef}
             type="file"
-            aria-label={isHi ? 'जाँच के लिए दस्तावेज़ चुनें' : 'Choose a document to review'}
-            tabIndex={-1}
             accept=".pdf,image/png,image/jpeg"
             className="visually-hidden"
             onChange={(e) => void handleFileChange(e)}
